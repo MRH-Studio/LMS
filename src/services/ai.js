@@ -1,10 +1,26 @@
 import { config } from '../config.js';
 import { HttpError } from '../errors.js';
 
+function getAllowedEndpoint() {
+  if (!config.nvidiaApiEndpoint || !config.nvidiaApiAllowedHosts.length) return null;
+  try {
+    const endpoint = new URL(config.nvidiaApiEndpoint);
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+        (endpoint.port && endpoint.port !== '443') ||
+        !config.nvidiaApiAllowedHosts.includes(endpoint.hostname.toLowerCase())) {
+      return null;
+    }
+    return endpoint;
+  } catch {
+    return null;
+  }
+}
+
 export function getAiConfigurationStatus() {
   const missing = [];
   if (!config.nvidiaApiKey) missing.push('NVIDIA_API_KEY');
-  if (!config.nvidiaApiEndpoint) missing.push('NVIDIA_API_ENDPOINT');
+  if (!config.nvidiaApiAllowedHosts.length) missing.push('NVIDIA_API_ALLOWED_HOSTS');
+  if (!getAllowedEndpoint()) missing.push('NVIDIA_API_ENDPOINT');
   if (!config.nvidiaModel) missing.push('NVIDIA_MODEL');
   return { configured: missing.length === 0, missing };
 }
@@ -44,13 +60,8 @@ export async function evaluateSubmission({ courseName, lessonTitle, practice, an
   if (!status.configured) {
     throw new HttpError(503, `NVIDIA evaluation is not configured. Missing: ${status.missing.join(', ')}.`);
   }
-  let endpoint;
-  try {
-    endpoint = new URL(config.nvidiaApiEndpoint);
-  } catch {
-    throw new HttpError(503, 'NVIDIA_API_ENDPOINT must be a valid HTTPS URL.');
-  }
-  if (endpoint.protocol !== 'https:') throw new HttpError(503, 'NVIDIA_API_ENDPOINT must use HTTPS.');
+  const endpoint = getAllowedEndpoint();
+  if (!endpoint) throw new HttpError(503, 'NVIDIA_API_ENDPOINT must use HTTPS and an allow-listed host.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.nvidiaRequestTimeoutMs);
   try {
@@ -75,11 +86,11 @@ export async function evaluateSubmission({ courseName, lessonTitle, practice, an
           }
         ]
       }),
-      signal: controller.signal
+      signal: controller.signal,
+      redirect: 'error'
     });
     if (!response.ok) {
-      const detail = (await response.text()).slice(0, 500);
-      console.error(`NVIDIA evaluation request failed (${response.status}): ${detail}`);
+      console.error(`NVIDIA evaluation request failed (${response.status}).`);
       throw new HttpError(502, 'The configured NVIDIA evaluation provider rejected the request.');
     }
     const payload = await response.json();

@@ -53,8 +53,12 @@ router.get('/:lessonId', asyncRoute(async (req, res) => {
 }));
 
 router.post('/submit', asyncRoute(async (req, res) => {
+  if (req.body?.aiConsent !== true) {
+    throw new HttpError(400, 'Explicit consent is required before sending practice data to the AI provider.');
+  }
   const body = z.object({
     lessonId: objectId,
+    aiConsent: z.literal(true),
     answers: z.record(z.string(), z.string().max(20000)).refine(value => Object.keys(value).length > 0, 'At least one answer is required.')
   }).safeParse(req.body);
   if (!body.success) throw new HttpError(400, 'Practice submission is invalid.');
@@ -101,6 +105,10 @@ router.post('/submit', asyncRoute(async (req, res) => {
 }));
 
 router.post('/submissions/:submissionId/evaluate', asyncRoute(async (req, res) => {
+  const consent = z.object({ aiConsent: z.literal(true) }).safeParse(req.body);
+  if (!consent.success) {
+    throw new HttpError(400, 'Explicit consent is required before sending practice data to the AI provider.');
+  }
   const parsed = objectId.safeParse(req.params.submissionId);
   if (!parsed.success) throw new HttpError(400, 'Submission ID is invalid.');
   const submission = await PracticeSubmission.findOne({

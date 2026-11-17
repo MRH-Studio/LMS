@@ -9,6 +9,7 @@ This project keeps the supplied course portal as its authenticated learning UI a
 - The referenced `./Project-1/courses/...` directories are not present. Filesystem discovery returns an unavailable state until the paths exist; it does not generate lessons or sample resources.
 - The Mux collection has no mappings yet. Add the actual course/lesson-to-playback IDs after course videos have been indexed and added to Mux.
 - The AI model is intentionally not selected. `NVIDIA_API_ENDPOINT`, `NVIDIA_MODEL`, and `NVIDIA_API_KEY` are required for evaluations.
+- Practice answers are sent to the configured external AI provider only after the student confirms the disclosure in the portal. Students should not submit sensitive personal information as practice answers.
 
 ## Run locally
 
@@ -123,10 +124,11 @@ Set:
 ```text
 NVIDIA_API_KEY=<secret>
 NVIDIA_API_ENDPOINT=<full HTTPS OpenAI-compatible chat-completions endpoint>
+NVIDIA_API_ALLOWED_HOSTS=integrate.api.nvidia.com
 NVIDIA_MODEL=<selected model identifier>
 ```
 
-The adapter sends the lesson practice questions, explicit rubrics, and student answers to the configured endpoint using NVIDIA NIM's OpenAI-compatible chat-completions shape. Reports are validated against the rubric maxima and stored with the submission. It does not execute submitted code or claim test results. If the provider is not configured, submissions are still saved and can be retried after configuration; no sample score is returned. See [NVIDIA NIM API reference](https://docs.nvidia.com/nim/large-language-models/latest/reference/api-reference.html).
+The adapter sends course and lesson titles, lesson practice questions, explicit rubrics, and student answers to the configured endpoint using NVIDIA NIM's OpenAI-compatible chat-completions shape. The portal requires explicit confirmation before sending a new submission or retry to that external service, and the API rejects requests without that confirmation. Requests are restricted to HTTPS on an explicitly allow-listed host (the default is `integrate.api.nvidia.com`); redirects are rejected. Students should not include sensitive personal information in answers. Reports are validated against the rubric maxima and stored with the submission. It does not execute submitted code or claim test results. If the provider is not configured, submissions are still saved and can be retried after configuration; no sample score is returned. See [NVIDIA NIM API reference](https://docs.nvidia.com/nim/large-language-models/latest/reference/api-reference.html).
 
 ## API outline
 

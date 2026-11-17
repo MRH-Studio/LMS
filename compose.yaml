@@ -7,17 +7,16 @@ services:
       - .env
     environment:
       NODE_ENV: production
-      PORT: 4000
+      PORT: ${PORT:-4000}
     ports:
-      - "4000:4000"
+      - "${PORT:-4000}:${PORT:-4000}"
     read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
-    user: "1000:1000"
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp
     volumes:
       - type: bind
         source: ./Project-1/courses/Basic of SQL

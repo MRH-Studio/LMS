@@ -8,13 +8,17 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "prestart": "npm run build:css",
     "dev": "node --watch src/server.js",
+    "predev": "npm run build:css",
+    "build:css": "tailwindcss --config tailwind.config.cjs --input styles/portal.css --output public/client/portal.css --minify",
     "test": "node --test",
     "import:courses": "node scripts/import-courses.js",
     "verify:course-sources": "node scripts/verify-course-sources.js",
     "verify:course-isolation": "node scripts/verify-course-isolation.js"
   },
   "dependencies": {
+    "@mux/mux-player": "3.9.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
@@ -22,7 +26,11 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jose": "^5.9.6",
+    "lucide": "0.468.0",
     "mongoose": "^8.9.5",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
   }
 }

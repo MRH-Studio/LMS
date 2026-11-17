@@ -26,13 +26,16 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://cdn.tailwindcss.com', 'https://unpkg.com', 'https://cdn.jsdelivr.net'],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-      imgSrc: ["'self'", 'data:', 'https:'],
-      connectSrc: ["'self'", 'https://stream.mux.com'],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https://image.mux.com'],
+      connectSrc: ["'self'", 'https://stream.mux.com', 'https://image.mux.com'],
       mediaSrc: ["'self'", 'blob:', 'https://stream.mux.com'],
       workerSrc: ["'self'", 'blob:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
       frameAncestors: ["'none'"]
     }
   },
@@ -70,6 +73,17 @@ const evaluationLimiter = rateLimit({
 });
 app.use('/api/practice/submit', evaluationLimiter);
 app.use('/api/practice/submissions/:submissionId/evaluate', evaluationLimiter);
+
+app.get('/vendor/lucide.min.js', (req, res, next) => {
+  res.sendFile(path.join(projectRoot, 'node_modules', 'lucide', 'dist', 'umd', 'lucide.min.js'), error => {
+    if (error) next(error);
+  });
+});
+app.get('/vendor/mux-player.js', (req, res, next) => {
+  res.sendFile(path.join(projectRoot, 'node_modules', '@mux', 'mux-player', 'dist', 'mux-player.js'), error => {
+    if (error) next(error);
+  });
+});
 
 app.get('/health', (req, res) => {
   const connected = mongoose.connection.readyState === 1;

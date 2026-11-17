@@ -15,6 +15,10 @@ export const config = {
   muxSignedTokenTtlSeconds: Number(process.env.MUX_SIGNED_TOKEN_TTL_SECONDS || 3600),
   nvidiaApiKey: process.env.NVIDIA_API_KEY || '',
   nvidiaApiEndpoint: process.env.NVIDIA_API_ENDPOINT || '',
+  nvidiaApiAllowedHosts: (process.env.NVIDIA_API_ALLOWED_HOSTS || 'integrate.api.nvidia.com')
+    .split(',')
+    .map(host => host.trim().toLowerCase())
+    .filter(Boolean),
   nvidiaModel: process.env.NVIDIA_MODEL || '',
   nvidiaRequestTimeoutMs: Number(process.env.NVIDIA_REQUEST_TIMEOUT_MS || 30000),
   cookieSecure: isProduction

@@ -1,3 +1,5 @@
+import '/vendor/mux-player.js';
+
 const state = {
   student: null,
   course: null,
@@ -91,7 +93,7 @@ function updateCompletionButton() {
     complete ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' :
       'bg-[#060913] border-[#1E293B] text-slate-400'
   }`;
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons();
 }
 
 function updateBookmarkButton() {
@@ -264,24 +266,38 @@ async function renderPractice(lesson) {
     }
     const submit = document.createElement('button');
     submit.type = 'submit';
+    submit.disabled = true;
     submit.className = 'px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white';
     submit.textContent = 'Submit for AI evaluation';
-    form.append(submit);
+    const consentLabel = document.createElement('label');
+    consentLabel.className = 'flex items-start gap-2 text-xs text-slate-400';
+    const consent = document.createElement('input');
+    consent.type = 'checkbox';
+    consent.required = true;
+    consent.className = 'mt-0.5';
+    const disclosure = document.createElement('span');
+    disclosure.textContent = 'I understand that this sends the course and lesson titles, practice questions, and my answers to the configured external AI provider for evaluation. I will not include sensitive personal information.';
+    consentLabel.append(consent, disclosure);
+    consent.addEventListener('change', () => {
+      submit.disabled = !consent.checked;
+    });
+    form.append(consentLabel, submit);
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (!consent.checked) return;
       submit.disabled = true;
       const answers = Object.fromEntries(new FormData(form).entries());
       try {
         const result = await api('/api/practice/submit', {
           method: 'POST',
-          body: JSON.stringify({ lessonId: lesson.id, answers })
+          body: JSON.stringify({ lessonId: lesson.id, answers, aiConsent: true })
         });
-        await renderEvaluation(result, panel);
+        await renderEvaluation(result, panel, consent);
         await refreshAnalytics();
       } catch (error) {
         showToast(error.message);
       } finally {
-        submit.disabled = false;
+        submit.disabled = !consent.checked;
       }
     });
     panel.append(form);
@@ -292,14 +308,14 @@ async function renderPractice(lesson) {
         status: submission.evaluationStatus,
         report: submission.evaluationReport,
         message: submission.evaluationError || ''
-      }, panel);
+      }, panel, consent);
     }
   } catch (error) {
     panel.textContent = error.message;
   }
 }
 
-async function renderEvaluation(result, container) {
+async function renderEvaluation(result, container, aiConsent) {
   const report = result.report;
   const wrapper = document.createElement('div');
   wrapper.className = 'mt-4 p-4 rounded-xl bg-[#060913] border border-[#1E293B] space-y-2';
@@ -336,14 +352,22 @@ async function renderEvaluation(result, container) {
       retry.type = 'button';
       retry.className = 'text-xs text-blue-400 hover:text-blue-300';
       retry.textContent = 'Retry evaluation';
+      retry.disabled = !aiConsent?.checked;
+      aiConsent?.addEventListener('change', () => {
+        retry.disabled = !aiConsent.checked;
+      });
       retry.addEventListener('click', async () => {
+        if (!aiConsent?.checked) return;
         retry.disabled = true;
         try {
-          const retried = await api(`/api/practice/submissions/${encodeURIComponent(result.submissionId)}/evaluate`, { method: 'POST' });
-          await renderEvaluation(retried, container);
+          const retried = await api(`/api/practice/submissions/${encodeURIComponent(result.submissionId)}/evaluate`, {
+            method: 'POST',
+            body: JSON.stringify({ aiConsent: true })
+          });
+          await renderEvaluation(retried, container, aiConsent);
         } catch (error) {
           showToast(error.message);
-          retry.disabled = false;
+          retry.disabled = !aiConsent?.checked;
         }
       });
       wrapper.append(retry);
@@ -678,7 +702,7 @@ function cyclePlaybackSpeed() {
 function toggleMute() {
   player.muted = !player.muted;
   byId('volume-icon').setAttribute('data-lucide', player.muted ? 'volume-x' : 'volume-2');
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons();
 }
 
 function changeVolume(value) {
@@ -802,7 +826,7 @@ function toggleTheme() {
   document.querySelectorAll('.theme-card').forEach(element => element.style.backgroundColor = light ? '#FFFFFF' : '#0B101E');
   document.querySelectorAll('.theme-text-primary').forEach(element => element.style.color = light ? '#0F172A' : '#F8FAFC');
   document.querySelectorAll('.theme-text-secondary').forEach(element => element.style.color = light ? '#334155' : '#CBD5E1');
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons();
 }
 
 async function initializePortal() {
@@ -836,7 +860,7 @@ async function initializePortal() {
       await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
       location.assign('/');
     });
-    if (window.lucide) lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons();
     document.documentElement.classList.add('portal-ready');
   } catch (error) {
     if (error.status === 401) return location.replace('/');
@@ -846,37 +870,55 @@ async function initializePortal() {
   }
 }
 
-window.togglePlayPause = togglePlayPause;
-window.scrubVideo = scrubVideo;
-window.cyclePlaybackSpeed = cyclePlaybackSpeed;
-window.toggleMute = toggleMute;
-window.changeVolume = changeVolume;
-window.toggleFullscreen = toggleFullscreen;
-window.switchTab = switchTab;
-window.toggleSyllabusSearch = toggleSyllabusSearch;
-window.filterSyllabus = filterSyllabus;
-window.openAnalyticsModal = openAnalyticsModal;
-window.closeAnalyticsModal = closeAnalyticsModal;
-window.openRatingModal = openRatingModal;
-window.closeRatingModal = closeRatingModal;
-window.selectStar = selectStar;
-window.submitRating = submitRating;
-window.toggleFavourite = toggleFavourite;
-window.toggleLessonBookmark = toggleLessonBookmark;
-window.saveTimestampNote = saveTimestampNote;
-window.downloadResource = downloadResource;
-window.toggleTheme = toggleTheme;
+const clickActions = {
+  'toggle-theme': () => toggleTheme(),
+  'scroll-to-workspace': () => byId('main-workspace').scrollIntoView({ behavior: 'smooth' }),
+  'show-daily-limit': () => showToast('Daily viewing allowance is enforced by your account.'),
+  'go-home': () => location.assign('/'),
+  'open-rating': () => openRatingModal(),
+  'toggle-favourite': () => toggleFavourite(),
+  'toggle-bookmark': () => toggleLessonBookmark(),
+  'show-video-quality': () => showToast('Video Quality: 1080p HD Auto • Subtitles: English'),
+  'scrub-video': (target, event) => scrubVideo(event),
+  'toggle-play-pause': () => togglePlayPause(),
+  'toggle-mute': () => toggleMute(),
+  'cycle-playback-speed': () => cyclePlaybackSpeed(),
+  'toggle-fullscreen': () => toggleFullscreen(),
+  'show-playback-help': () => showToast('Playback requires an available Mux mapping and configured playback signing keys.'),
+  'switch-tab': target => switchTab(target.dataset.tab),
+  'download-resource': () => downloadResource(),
+  'save-timestamp-note': () => saveTimestampNote(),
+  'toggle-syllabus-search': () => toggleSyllabusSearch(),
+  'open-analytics': () => openAnalyticsModal(),
+  'close-analytics': () => closeAnalyticsModal(),
+  'close-rating': () => closeRatingModal(),
+  'select-star': target => selectStar(Number(target.dataset.rating)),
+  'submit-rating': () => submitRating()
+};
+
+document.addEventListener('click', event => {
+  const target = event.target instanceof Element ? event.target.closest('[data-action]') : null;
+  if (!target || !Object.hasOwn(clickActions, target.dataset.action)) return;
+  const action = clickActions[target.dataset.action];
+  if (action) action(target, event);
+});
+
+document.addEventListener('input', event => {
+  const target = event.target;
+  if (target.dataset.inputAction === 'change-volume') changeVolume(target.value);
+  if (target.dataset.inputAction === 'filter-syllabus') filterSyllabus(target.value);
+});
 
 player.addEventListener('timeupdate', updateTimeline);
 player.addEventListener('play', () => {
   byId('slide-status-pill').textContent = 'Playing';
   byId('control-play-icon').setAttribute('data-lucide', 'pause');
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons();
 });
 player.addEventListener('pause', () => {
   byId('slide-status-pill').textContent = 'Paused';
   byId('control-play-icon').setAttribute('data-lucide', 'play');
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons();
 });
 player.addEventListener('ended', completeCurrentVideo);
 player.addEventListener('loadedmetadata', () => {
