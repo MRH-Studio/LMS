@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060913">
+  <title>MR.H Studio | Student Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/client/login.css">
+  <script src="/client/login.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="MR.H Studio home">
+      <span class="brand-mark">M</span>
+      <span><strong>MR.H <b>Studio</b></strong><small>ROORKEE · INDIA</small></span>
+    </a>
+  </header>
+
+  <main class="auth-shell">
+    <section class="auth-card" aria-labelledby="form-title">
+      <div class="auth-brand"><span class="brand-mark">M</span></div>
+      <div class="brand-title">MR.H <b>Studio</b></div>
+      <h1 id="form-title">Student Login</h1>
+      <p class="subtitle" id="form-subtitle">Login to your student dashboard</p>
+
+      <form id="login-form" class="auth-form">
+        <label for="student-id">Student ID / Login ID</label>
+        <div class="input-wrap"><span aria-hidden="true">♙</span><input id="student-id" name="studentId" autocomplete="username" placeholder="Enter your Student ID" required></div>
+        <label for="login-password">Password</label>
+        <div class="input-wrap"><span aria-hidden="true">♙</span><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Show password">◉</button></div>
+        <div class="form-options"><label class="remember"><input id="remember-me" type="checkbox"> <span>Remember me</span></label><button class="text-button" type="button" id="forgot-password">Forgot password?</button></div>
+        <button class="submit-button" type="submit"><span aria-hidden="true">↪</span> Login to Dashboard</button>
+      </form>
+
+      <form id="register-form" class="auth-form hidden" novalidate>
+        <label for="full-name">Student name</label>
+        <div class="input-wrap"><span aria-hidden="true">♙</span><input id="full-name" name="fullName" autocomplete="name" placeholder="Enter your full name" minlength="2" maxlength="120" required></div>
+        <label for="email">Email address</label>
+        <div class="input-wrap"><span aria-hidden="true">✉</span><input id="email" name="email" type="email" autocomplete="email" placeholder="Enter your email" required></div>
+        <label for="course">Select course</label>
+        <div class="input-wrap"><span aria-hidden="true">▤</span><select id="course" name="courseId" required><option value="">Loading available courses…</option></select></div>
+        <label for="register-password">Password</label>
+        <div class="input-wrap"><span aria-hidden="true">♙</span><input id="register-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" placeholder="At least 10 characters" required><button class="password-toggle" type="button" data-toggle-password="register-password" aria-label="Show password">◉</button></div>
+        <button class="submit-button" type="submit"><span aria-hidden="true">＋</span> Create Student Account</button>
+      </form>
+
+      <div id="auth-message" class="message" role="status" aria-live="polite"></div>
+      <div class="switch-mode"><span id="switch-copy">New to MR.H Studio?</span> <button type="button" id="switch-mode">Create an account</button></div>
+    </section>
+  </main>
+</body>
+</html>

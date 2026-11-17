@@ -1,0 +1,69 @@
+services:
+  lms:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - type: bind
+        source: ./Project-1/courses/Basic of SQL
+        target: /course-content/6ae714b41e51f7b004b474e5
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Microsoft Excel
+        target: /course-content/6ae714b41e51f7b004b474e9
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Python
+        target: /course-content/6ae714b41e51f7b004b474e6
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of C Programming
+        target: /course-content/6ae714b41e51f7b004b474eb
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Microsoft PowerPoint
+        target: /course-content/6ae714b41e51f7b004b474e7
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Power BI
+        target: /course-content/6ae714b41e51f7b004b474e8
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Microsoft Word
+        target: /course-content/6ae714b41e51f7b004b474e4
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./Project-1/courses/Basic of Computer
+        target: /course-content/6ae714b41e51f7b004b474ea
+        read_only: true
+        bind:
+          create_host_path: false
