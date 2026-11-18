@@ -1,13 +1,14 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import { SignJWT } from 'jose';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { HttpError, asyncRoute } from '../errors.js';
 import { authenticate } from '../middleware/auth.js';
-import { Admission } from '../models.js';
+import { Admission, Student } from '../models.js';
 import { findAdmissionCourse, getAvailableCourses } from '../services/admissions.js';
 import { admissionPaymentProofUrl } from '../services/admission-files.js';
+import { hashStudentPassword, verifyStudentPassword } from '../services/student-password.js';
+import { isStudentAccountActive } from '../services/student-access.js';
 
 const router = Router();
 const loginSchema = z.object({
@@ -46,15 +47,19 @@ async function setSessionCookie(res, student, rememberMe = false) {
 
 router.post('/login', asyncRoute(async (req, res) => {
   const input = parseBody(loginSchema, req.body);
-  const admission = await Admission.findOne({ email: input.email.toLowerCase() })
-    .select('+passwordHash _id fullName email course');
-  if (!admission?.passwordHash || !(await bcrypt.compare(input.password, admission.passwordHash))) {
+  const student = await Student.findOne({ email: input.email.toLowerCase() })
+    .select('+passwordHash +passwordSalt _id admissionId studentId fullName name email course status admissionStatus provisioning');
+  if (!student ||
+      !(await verifyStudentPassword(input.password, student.passwordHash, student.passwordSalt))) {
     throw new HttpError(401, 'Email or password is incorrect.');
   }
-  const course = await findAdmissionCourse(admission.course);
-  if (!course) throw new HttpError(409, 'Your admitted course is no longer available.');
-  await setSessionCookie(res, admission, input.rememberMe === true);
-  res.json({ student: { fullName: admission.fullName, email: admission.email } });
+  if (!isStudentAccountActive(student)) {
+    throw new HttpError(403, 'Your student account is inactive. Please contact the support team.');
+  }
+  const course = await findAdmissionCourse(student.course);
+  if (!course) throw new HttpError(409, 'Your enrolled course is no longer available.');
+  await setSessionCookie(res, student, input.rememberMe === true);
+  res.json({ student: { fullName: student.fullName || student.name, email: student.email } });
 }));
 
 router.get('/me', authenticate, asyncRoute(async (req, res) => {
@@ -63,20 +68,22 @@ router.get('/me', authenticate, asyncRoute(async (req, res) => {
       fullName: req.student.fullName,
       email: req.student.email,
       courseId: req.student.courseId,
-      course: req.admission.course,
-      paymentProofUrl: admissionPaymentProofUrl(req.admission)
+      course: req.admission?.course || req.student.course,
+      paymentProofUrl: req.admission ? admissionPaymentProofUrl(req.admission) : null
     }
   });
 }));
 
 router.post('/password', authenticate, asyncRoute(async (req, res) => {
   const input = parseBody(passwordSchema, req.body);
-  const admission = await Admission.findById(req.admission._id).select('+passwordHash');
-  if (!admission?.passwordHash || !(await bcrypt.compare(input.currentPassword, admission.passwordHash))) {
+  const student = await Student.findById(req.student._id).select('+passwordHash +passwordSalt');
+  if (!student ||
+      !(await verifyStudentPassword(input.currentPassword, student.passwordHash, student.passwordSalt))) {
     throw new HttpError(401, 'Current password is incorrect.');
   }
-  admission.passwordHash = await bcrypt.hash(input.newPassword, 12);
-  await admission.save();
+  Object.assign(student, await hashStudentPassword(input.newPassword));
+  student.passwordUpdatedAt = new Date();
+  await student.save();
   res.status(204).end();
 }));
 
@@ -85,10 +92,10 @@ router.put('/course', authenticate, asyncRoute(async (req, res) => {
   const availableCourses = await getAvailableCourses();
   const course = availableCourses.find(item => item.slug === input.course);
   if (!course) throw new HttpError(400, 'Please select an available course.');
-  const admission = await Admission.findById(req.admission._id);
-  if (!admission) throw new HttpError(401, 'Admission account is no longer available.');
-  admission.course = course.slug;
-  await admission.save();
+  const student = await Student.findById(req.student._id);
+  if (!student) throw new HttpError(401, 'Student account is no longer available.');
+  student.course = course.slug;
+  await student.save();
   res.json({ course: { id: course.id, courseName: course.courseName } });
 }));
 

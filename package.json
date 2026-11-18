@@ -9,17 +9,16 @@
   "scripts": {
     "start": "node src/server.js",
     "prestart": "npm run build:css",
-    "dev": "node --watch-path=src --watch-path=public src/server.js",
+    "dev": "node --watch-path=src src/server.js",
     "predev": "npm run build:css",
     "build:css": "tailwindcss --config tailwind.config.cjs --input styles/portal.css --output public/client/portal.css --minify",
     "test": "node --test",
-    "set-admission-password": "node scripts/set-admission-password.js",
+    "set-student-password": "node scripts/set-student-password.js",
     "verify:course-sources": "node scripts/verify-course-sources.js",
     "verify:course-isolation": "node scripts/verify-course-isolation.js"
   },
   "dependencies": {
     "@mux/mux-player": "3.9.0",
-    "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",

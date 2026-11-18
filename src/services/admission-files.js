@@ -1,6 +1,6 @@
 function storedPaymentPaths(admission) {
-  const details = admission.paymentDetails || {};
-  return [details.paymentProofPath, admission.paymentProofPath, details.paymentProofImage, admission.paymentProofImage]
+  const details = admission?.paymentDetails || {};
+  return [details.paymentProofPath, admission?.paymentProofPath, details.paymentProofImage, admission?.paymentProofImage]
     .filter(value => typeof value === 'string')
     .map(value => value.startsWith('/api/uploads/') ? value.slice('/api/uploads/'.length) : value)
     .map(value => value.replaceAll('\\', '/').replace(/^\/+/, ''));

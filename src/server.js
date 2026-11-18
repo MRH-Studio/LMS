@@ -129,7 +129,7 @@ app.use(errorHandler);
 async function start() {
   assertRuntimeConfig();
   if (config.nodeEnv === 'production') await assertCourseMountsReadOnly();
-  if (config.mongoUri) await connectDatabase(config.mongoUri);
+  if (config.mongoUri) await connectDatabase(config.mongoUri, config.mongoDbName);
   else console.warn('MONGODB_URI is unset; serving the login UI with database-backed APIs disabled.');
   const server = app.listen(config.port, () => {
     console.log(`MR.H Studio LMS listening at http://localhost:${config.port}`);

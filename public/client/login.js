@@ -27,7 +27,7 @@ document.querySelectorAll('[data-toggle-password]').forEach(button => {
 });
 
 document.getElementById('forgot-password').addEventListener('click', () => {
-  showMessage('Password recovery is not configured yet. Please contact your LMS administrator.');
+  showMessage('Please contact the support team to reset your password.');
 });
 
 loginForm.addEventListener('submit', async event => {

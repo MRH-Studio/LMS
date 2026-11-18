@@ -1,7 +1,7 @@
-import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { config } from '../src/config.js';
-import { Admission } from '../src/models.js';
+import { Student } from '../src/models.js';
+import { hashStudentPassword } from '../src/services/student-password.js';
 
 function readHiddenPassword(prompt) {
   if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
@@ -37,26 +37,26 @@ function readHiddenPassword(prompt) {
 
 const email = process.argv[2]?.trim().toLowerCase();
 if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-  throw new Error('Usage: npm run set-admission-password -- <admission-email>');
+  throw new Error('Usage: npm run set-student-password -- <student-email>');
 }
 if (!config.mongoUri) throw new Error('MONGODB_URI is not configured.');
 
 await mongoose.connect(config.mongoUri);
 try {
-  const matches = await Admission.find({ email }).select('_id').limit(2);
+  const matches = await Student.find({ email }).select('_id').limit(2);
   if (matches.length !== 1) {
-    throw new Error(matches.length ? 'More than one admission uses this email; update its record ID explicitly.' : 'No admission was found for this email.');
+    throw new Error(matches.length ? 'More than one student uses this email; update its record ID explicitly.' : 'No student was found for this email.');
   }
   const password = await readHiddenPassword('New password (minimum 10 characters): ');
   if (password.length < 10 || password.length > 128) {
     throw new Error('Password must be between 10 and 128 characters.');
   }
-  const result = await Admission.updateOne(
+  const result = await Student.updateOne(
     { _id: matches[0]._id },
-    { $set: { passwordHash: await bcrypt.hash(password, 12) } }
+    { $set: { ...await hashStudentPassword(password), passwordUpdatedAt: new Date() } }
   );
-  if (result.matchedCount !== 1) throw new Error('Admission changed before its password could be updated.');
-  console.log('Admission password updated.');
+  if (result.matchedCount !== 1) throw new Error('Student changed before its password could be updated.');
+  console.log('Student password updated.');
 } finally {
   await mongoose.disconnect();
 }

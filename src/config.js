@@ -8,6 +8,7 @@ export const config = {
   port: Number(process.env.PORT || 4000),
   nodeEnv: process.env.NODE_ENV || 'development',
   mongoUri: process.env.MONGODB_URI || '',
+  mongoDbName: process.env.MONGODB_DB_NAME || '',
   jwtSecret: process.env.JWT_SECRET || '',
   cookieName: process.env.COOKIE_NAME || 'mrh_lms_session',
   muxSigningKeyId: process.env.MUX_SIGNING_KEY_ID || '',
@@ -31,6 +32,7 @@ export function assertRuntimeConfig() {
   }
   const missing = [];
   if (config.nodeEnv === 'production' && !config.mongoUri) missing.push('MONGODB_URI');
+  if (config.mongoUri && !config.mongoDbName) missing.push('MONGODB_DB_NAME');
   if (config.jwtSecret.length < 32) missing.push('JWT_SECRET (at least 32 characters)');
   if (missing.length) {
     throw new Error(`Missing required environment configuration: ${missing.join(', ')}`);

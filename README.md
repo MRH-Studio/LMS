@@ -15,20 +15,20 @@ This project keeps the supplied course portal as its authenticated learning UI a
 
 1. Install Node.js 24 or newer.
 2. Run `npm ci`.
-3. Copy `.env.example` to `.env`. Set a random `JWT_SECRET` of at least 32 characters and, when ready, `MONGODB_URI`. Do not commit `.env`.
+3. Copy `.env.example` to `.env`. Set `MONGODB_URI`, `MONGODB_DB_NAME` (the student platform uses `mh-study-hub`), and a random `JWT_SECRET` of at least 32 characters. Do not commit `.env`.
 4. Ensure the eight existing `LMS` course documents use the IDs and `localPath` values in `src/course-mounts.js`.
 5. Place each course folder at the exact source path listed in `compose.yaml`; do not substitute a parent directory.
 6. Run `npm run verify:course-sources` to reject missing or symlinked course sources.
 7. Run `docker compose up --build`, then open `http://localhost:4000`.
 8. Run `docker compose exec lms npm run verify:course-isolation` to check the live mounts and file access.
 
-The login accepts an existing `admissions.email` and a bcrypt `passwordHash`; no public account creation endpoint or UI is available. Set or reset an admission password from a private terminal with `npm run set-admission-password -- <email>`. After login, the account dialog lets the admission owner change their password and enrolled course. Course choices are restricted to records with configured, read-only course mounts.
+The login accepts an existing `students.email` and checks the `passwordHash` plus `passwordSalt` using the same Node.js scrypt parameters as the student provisioning service. Only active, fully provisioned student records can log in; no public account creation endpoint or UI is available. Set or reset a student password from a private terminal with `npm run set-student-password -- <email>`. After login, the account dialog lets the student change their password and enrolled course. Course choices are restricted to records with configured, read-only course mounts.
 
 Payment proof paths in admissions are served only to the matching logged-in admission. Docker stores the files in the persistent `lms-uploads` volume at `/app/uploads`; copy existing files into that volume under their saved relative paths (for example `Payments/<admission-id>/payment-proofs/...`). No original host upload directory was available when this integration was added.
 
 Without MongoDB configured, the development server still serves the login UI and `/health` reports a degraded state; database-backed APIs return HTTP 503 with a configuration message. In production, the service refuses to start without both `MONGODB_URI` and a strong `JWT_SECRET`, and verifies that every configured course mount is read-only. In development only, an unset JWT secret is replaced with an ephemeral random secret, so sessions do not survive a server restart. `/health` reports integration configuration status without returning secret values. Running the server directly does not expose course content.
 
-Run `npm run dev` for local work. Its Node watch scope is restricted to `src` and `public`, so changes under `node_modules` do not restart the server. Production runs `node src/server.js` without a file watcher.
+Run `npm run dev` for local work. Its Node watch scope is restricted to `src`, so edits to static files under `public` or dependencies under `node_modules` do not restart the server. Those static files are served on the next browser request. Production runs `node src/server.js` without a file watcher.
 
 ## Course filesystem format
 
@@ -90,11 +90,12 @@ Practice PDFs are discovered from actual files and unlocked after lesson complet
 
 The existing `LMS` collection is reused with its `_id`, `courseName`, and `localPath` fields. The Mongoose course schema is non-strict to avoid dropping compatible fields already in the database.
 
-The existing `admissions` collection stores login credentials as `passwordHash`; existing admission fields are preserved. Other activity collections are created by normal application use:
+The existing `students` collection is the login source. Existing student records keep their fields and use the provisioning app's `passwordHash`, `passwordSalt`, `status`, and `course` fields. The `admissions` collection remains the source of related admission/payment details. Other activity collections are created by normal application use:
 
 | Collection | Purpose |
 | --- | --- |
-| `admissions` | Existing admission records, bcrypt password hashes, and the admitted course slug |
+| `students` | Existing student accounts, scrypt password hashes/salts, status, and course |
+| `admissions` | Related admission and payment records |
 | `lessonprogresses` | Student/course/lesson completion and playback progress |
 | `dailylearnings` | Per-student Asia/Kolkata daily completion and active reservation counters |
 | `playbacksessions` | Individual playback heartbeats, completion, and reservation cleanup |
@@ -171,7 +172,7 @@ All student-specific routes require the HTTP-only session cookie and derive the 
 
 ## Security and deployment notes
 
-- Passwords use bcrypt hashing; session JWTs are HTTP-only, same-site cookies.
+- Student passwords use scrypt with per-account salts; session JWTs are HTTP-only, same-site cookies.
 - Authentication endpoints are rate-limited, request bodies are schema-validated, and student resources are scoped server-side.
 - `helmet` headers and an origin check protect browser requests. Serve behind HTTPS in production and set `NODE_ENV=production`, `APP_ORIGIN`, and a strong `JWT_SECRET`.
 - Payment proof images are private, admission-owned files; do not make the uploads volume public or share it between unrelated applications.

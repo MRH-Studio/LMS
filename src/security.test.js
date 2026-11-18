@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import { app } from './server.js';
-import { Admission, Course } from './models.js';
+import { Admission, Course, Student } from './models.js';
 
 test('serves local portal scripts with a strict script policy', async t => {
   const server = app.listen(0, '127.0.0.1');
@@ -33,6 +33,7 @@ test('serves local portal scripts with a strict script policy', async t => {
 test('uses the existing LMS and admissions collections', () => {
   assert.equal(Course.collection.name, 'LMS');
   assert.equal(Admission.collection.name, 'admissions');
+  assert.equal(Student.collection.name, 'students');
 });
 
 test('login page does not expose account creation', async t => {
