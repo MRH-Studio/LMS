@@ -26,7 +26,7 @@ jobs:
 
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Validate required persistent course directories
         shell: bash
@@ -53,15 +53,17 @@ jobs:
       - name: Validate runtime secrets are configured
         env:
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
           [[ -n "$MONGODB_URI" ]] || { echo "::error::Missing GitHub Actions secret: MONGODB_URI"; exit 1; }
+          [[ "$MONGODB_DB_NAME" == "mh-study-hub" ]] || { echo "::error::GitHub Actions secret MONGODB_DB_NAME must be mh-study-hub"; exit 1; }
           [[ -n "$JWT_SECRET" && ${#JWT_SECRET} -ge 32 ]] || { echo "::error::JWT_SECRET must be configured and at least 32 characters"; exit 1; }
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -87,6 +89,7 @@ jobs:
       - name: Deploy application
         env:
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
           COOKIE_NAME: ${{ secrets.COOKIE_NAME }}
@@ -127,6 +130,7 @@ jobs:
             --env PORT=4000 \
             --env UPLOADS_DIRECTORY=/app/uploads \
             --env MONGODB_URI \
+            --env MONGODB_DB_NAME \
             --env JWT_SECRET \
             --env APP_ORIGIN \
             --env COOKIE_NAME \
