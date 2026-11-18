@@ -1,20 +1,67 @@
-name: Build and test
+name: Build and Deploy MR.H Studio LMS
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: mrh-study-hub-deploy
+  cancel-in-progress: false
+
 jobs:
-  test-and-build:
-    runs-on: ubuntu-latest
+  build-test-deploy:
+    # Uses the existing self-hosted deployment runner, not GitHub-hosted ubuntu-latest.
+    runs-on: self-hosted
+    timeout-minutes: 30
+
+    env:
+      STORAGE_HOST_DIR: /home/mrh123/data/Project-1
+      CONTAINER_NAME: mrh-study-hub
+      IMAGE_NAME: mrh-study-hub:${{ github.sha }}
+
     steps:
       - name: Check out source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
+
+      - name: Validate required persistent course directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            "courses/Basic of Computer"
+            "courses/Basic of C Programming"
+            "courses/Basic of Microsoft Excel"
+            "courses/Basic of Microsoft PowerPoint"
+            "courses/Basic of Microsoft Word"
+            "courses/Basic of Power BI"
+            "courses/Basic of Python"
+            "courses/Basic of SQL"
+          )
+          for relative in "${required[@]}"; do
+            if [[ ! -d "$STORAGE_HOST_DIR/$relative" ]]; then
+              echo "::error::Required persistent course directory is missing: $STORAGE_HOST_DIR/$relative"
+              exit 1
+            fi
+          done
+          echo "Existing persistent course directories verified."
+
+      - name: Validate runtime secrets are configured
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$MONGODB_URI" ]] || { echo "::error::Missing GitHub Actions secret: MONGODB_URI"; exit 1; }
+          [[ -n "$JWT_SECRET" && ${#JWT_SECRET} -ge 32 ]] || { echo "::error::JWT_SECRET must be configured and at least 32 characters"; exit 1; }
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
@@ -22,8 +69,91 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
+      - name: Run automated tests
         run: npm test
 
-      - name: Build Docker image
-        run: docker build --tag mrh-studio-lms:${{ github.sha }} .
+      - name: Build frontend assets
+        run: npm run build:css
+
+      - name: Build Docker image from root Dockerfile
+        run: docker build --pull --tag "$IMAGE_NAME" --file ./Dockerfile .
+
+      - name: Verify Docker image
+        run: docker image inspect "$IMAGE_NAME" > /dev/null
+
+      - name: Ensure persistent uploads volume exists
+        run: docker volume create lms-uploads
+
+      - name: Deploy application
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
+          COOKIE_NAME: ${{ secrets.COOKIE_NAME }}
+          MUX_SIGNING_KEY_ID: ${{ secrets.MUX_SIGNING_KEY_ID }}
+          MUX_SIGNING_PRIVATE_KEY: ${{ secrets.MUX_SIGNING_PRIVATE_KEY }}
+          MUX_SIGNED_TOKEN_TTL_SECONDS: ${{ secrets.MUX_SIGNED_TOKEN_TTL_SECONDS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_API_ENDPOINT: ${{ secrets.NVIDIA_API_ENDPOINT }}
+          NVIDIA_API_ALLOWED_HOSTS: ${{ secrets.NVIDIA_API_ALLOWED_HOSTS }}
+          NVIDIA_MODEL: ${{ secrets.NVIDIA_MODEL }}
+          NVIDIA_REQUEST_TIMEOUT_MS: ${{ secrets.NVIDIA_REQUEST_TIMEOUT_MS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Preserve the named uploads volume across container replacement.
+          docker stop "$CONTAINER_NAME" 2>/dev/null || true
+          docker rm "$CONTAINER_NAME" 2>/dev/null || true
+
+          docker run -d \
+            --restart unless-stopped \
+            --name "$CONTAINER_NAME" \
+            --publish 4000:4000 \
+            --read-only \
+            --tmpfs /tmp \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --mount type=volume,source=lms-uploads,target=/app/uploads \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of SQL,target=/course-content/6ae714b41e51f7b004b474e5,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Microsoft Excel,target=/course-content/6ae714b41e51f7b004b474e9,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Python,target=/course-content/6ae714b41e51f7b004b474e6,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of C Programming,target=/course-content/6ae714b41e51f7b004b474eb,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Microsoft PowerPoint,target=/course-content/6ae714b41e51f7b004b474e7,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Power BI,target=/course-content/6ae714b41e51f7b004b474e8,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Microsoft Word,target=/course-content/6ae714b41e51f7b004b474e4,readonly" \
+            --mount "type=bind,source=$STORAGE_HOST_DIR/courses/Basic of Computer,target=/course-content/6ae714b41e51f7b004b474ea,readonly" \
+            --env NODE_ENV=production \
+            --env PORT=4000 \
+            --env UPLOADS_DIRECTORY=/app/uploads \
+            --env MONGODB_URI \
+            --env JWT_SECRET \
+            --env APP_ORIGIN \
+            --env COOKIE_NAME \
+            --env MUX_SIGNING_KEY_ID \
+            --env MUX_SIGNING_PRIVATE_KEY \
+            --env MUX_SIGNED_TOKEN_TTL_SECONDS \
+            --env NVIDIA_API_KEY \
+            --env NVIDIA_API_ENDPOINT \
+            --env NVIDIA_API_ALLOWED_HOSTS \
+            --env NVIDIA_MODEL \
+            --env NVIDIA_REQUEST_TIMEOUT_MS \
+            "$IMAGE_NAME"
+
+      - name: Verify deployment health
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4000/health -o /tmp/mrh-lms-health.json; then
+              if node -e "const h=require('/tmp/mrh-lms-health.json'); process.exit(h.status === 'ok' ? 0 : 1)"; then
+                echo "MR.H Studio LMS is healthy on port 4000."
+                docker ps --filter "name=^/${CONTAINER_NAME}$"
+                exit 0
+              fi
+            fi
+            sleep 3
+          done
+          echo "::error::Deployment health check failed."
+          docker logs --tail 100 "$CONTAINER_NAME" || true
+          exit 1
