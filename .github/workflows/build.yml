@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mrh-study-hub-deploy
+  group: mrh-study-lms-deploy
   cancel-in-progress: false
 
 jobs:
@@ -21,8 +21,8 @@ jobs:
 
     env:
       STORAGE_HOST_DIR: /home/mrh123/data/Project-1
-      CONTAINER_NAME: mrh-study-hub
-      IMAGE_NAME: mrh-study-hub:${{ github.sha }}
+      CONTAINER_NAME: mrh-study-lms
+      IMAGE_NAME: mrh-study-lms:${{ github.sha }}
 
     steps:
       - name: Check out source
