@@ -862,13 +862,7 @@ async function initializePortal() {
     });
     byId('account-button')?.addEventListener('click', async () => {
       try {
-        const [courses, profile] = await Promise.all([
-          api('/api/courses'),
-          api('/api/auth/me')
-        ]);
-        const select = byId('account-course');
-        select.replaceChildren(...courses.courses.map(course => new Option(course.courseName, course.slug)));
-        select.value = profile.student.course;
+        const profile = await api('/api/auth/me');
         const proofLink = byId('payment-proof-link');
         proofLink.classList.toggle('hidden', !profile.student.paymentProofUrl);
         if (profile.student.paymentProofUrl) proofLink.href = profile.student.paymentProofUrl;
@@ -878,18 +872,6 @@ async function initializePortal() {
       }
     });
     byId('close-account-dialog')?.addEventListener('click', () => byId('account-dialog').close());
-    byId('change-course-form')?.addEventListener('submit', async event => {
-      event.preventDefault();
-      try {
-        await api('/api/auth/course', {
-          method: 'PUT',
-          body: JSON.stringify({ course: byId('account-course').value })
-        });
-        location.reload();
-      } catch (error) {
-        showToast(error.message);
-      }
-    });
     byId('change-password-form')?.addEventListener('submit', async event => {
       event.preventDefault();
       const form = event.currentTarget;
