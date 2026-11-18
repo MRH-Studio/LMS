@@ -5,12 +5,12 @@ import { authenticate } from '../middleware/auth.js';
 import { asyncRoute, HttpError } from '../errors.js';
 import { Course, LessonProgress } from '../models.js';
 import { discoverCourse, resolveDiscoveredResource } from '../services/course-discovery.js';
+import { getAvailableCourses } from '../services/admissions.js';
 
 const router = Router();
 
 router.get('/', asyncRoute(async (req, res) => {
-  const courses = await Course.find({}).select('courseName').sort({ courseName: 1 }).lean();
-  res.json({ courses: courses.map(course => ({ id: course._id, courseName: course.courseName })) });
+  res.json({ courses: await getAvailableCourses() });
 }));
 
 router.use(authenticate);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import { app } from './server.js';
+import { Admission, Course } from './models.js';
 
 test('serves local portal scripts with a strict script policy', async t => {
   const server = app.listen(0, '127.0.0.1');
@@ -29,8 +30,23 @@ test('serves local portal scripts with a strict script policy', async t => {
   }
 });
 
+test('uses the existing LMS and admissions collections', () => {
+  assert.equal(Course.collection.name, 'LMS');
+  assert.equal(Admission.collection.name, 'admissions');
+});
+
+test('login page does not expose account creation', async t => {
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await new Promise(resolve => server.once('listening', resolve));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/`);
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(html, /register-form|Create an account|Create Student Account/i);
+});
+
 test('every portal data-action has a client-side handler', async () => {
-  const portal = await fs.readFile(new URL('../mr_h_studio_lms_course_portal.html', import.meta.url), 'utf8');
+  const portal = await fs.readFile(new URL('../portal.html', import.meta.url), 'utf8');
   const client = await fs.readFile(new URL('../public/client/portal.js', import.meta.url), 'utf8');
   const htmlActions = [...portal.matchAll(/data-action="([^"]+)"/g)].map((match) => match[1]);
   const mapStart = client.indexOf('const clickActions = {');

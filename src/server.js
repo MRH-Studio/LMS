@@ -14,11 +14,23 @@ import courseRoutes from './routes/courses.js';
 import learningRoutes from './routes/learning.js';
 import practiceRoutes from './routes/practice.js';
 import analyticsRoutes from './routes/analytics.js';
+import uploadsRoutes from './routes/uploads.js';
 import { getAiConfigurationStatus } from './services/ai.js';
 import { getMuxConfigurationStatus } from './services/mux.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
+
+if (config.nodeEnv === 'development') {
+  app.use((req, res, next) => {
+    const startedAt = process.hrtime.bigint();
+    res.once('finish', () => {
+      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+      console.log(`${new Date().toISOString()} ${req.method} ${req.path} ${res.statusCode} ${durationMs.toFixed(1)} ms`);
+    });
+    next();
+  });
+}
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -64,7 +76,6 @@ const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts. Try again later.' }
 });
 app.use('/api/auth/login', authLimiter);
-app.use('/api/auth/register', authLimiter);
 const evaluationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 10,
@@ -110,7 +121,8 @@ app.use('/client', express.static(path.join(publicRoot, 'client'), {
   maxAge: config.nodeEnv === 'production' ? '1h' : 0
 }));
 app.get('/', (req, res) => res.sendFile(path.join(publicRoot, 'login.html')));
-app.get('/portal', (req, res) => res.sendFile(path.join(projectRoot, 'mr_h_studio_lms_course_portal.html')));
+app.get('/portal', (req, res) => res.sendFile(path.join(projectRoot, 'portal.html')));
+app.use('/api/uploads', uploadsRoutes);
 app.use((req, res, next) => next(new HttpError(404, 'The requested resource was not found.')));
 app.use(errorHandler);
 
@@ -120,7 +132,8 @@ async function start() {
   if (config.mongoUri) await connectDatabase(config.mongoUri);
   else console.warn('MONGODB_URI is unset; serving the login UI with database-backed APIs disabled.');
   const server = app.listen(config.port, () => {
-    console.log(`MR.H Studio LMS listening on port ${config.port}`);
+    console.log(`MR.H Studio LMS listening at http://localhost:${config.port}`);
+    console.log(`Student portal: http://localhost:${config.port}/portal`);
   });
   const shutdown = async () => {
     server.close();

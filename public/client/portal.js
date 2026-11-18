@@ -860,6 +860,54 @@ async function initializePortal() {
       await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
       location.assign('/');
     });
+    byId('account-button')?.addEventListener('click', async () => {
+      try {
+        const [courses, profile] = await Promise.all([
+          api('/api/courses'),
+          api('/api/auth/me')
+        ]);
+        const select = byId('account-course');
+        select.replaceChildren(...courses.courses.map(course => new Option(course.courseName, course.slug)));
+        select.value = profile.student.course;
+        const proofLink = byId('payment-proof-link');
+        proofLink.classList.toggle('hidden', !profile.student.paymentProofUrl);
+        if (profile.student.paymentProofUrl) proofLink.href = profile.student.paymentProofUrl;
+        byId('account-dialog').showModal();
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+    byId('close-account-dialog')?.addEventListener('click', () => byId('account-dialog').close());
+    byId('change-course-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      try {
+        await api('/api/auth/course', {
+          method: 'PUT',
+          body: JSON.stringify({ course: byId('account-course').value })
+        });
+        location.reload();
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+    byId('change-password-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await api('/api/auth/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            currentPassword: byId('current-password').value,
+            newPassword: byId('new-password').value
+          })
+        });
+        form.reset();
+        byId('account-dialog').close();
+        showToast('Password updated.', 'success');
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
     if (window.lucide) window.lucide.createIcons();
     document.documentElement.classList.add('portal-ready');
   } catch (error) {

@@ -57,24 +57,18 @@ test('requires a known course ID and its exact relative localPath mapping', asyn
   assert.throws(() => resolveCourseDirectory({ ...course, _id: 'unknown' }, mounts), { status: 403 });
 });
 
-test('course mounts and Compose entries match every supplied catalog record', async () => {
-  const catalogUrl = new URL('../../mh-study-hub.LMS.json', import.meta.url);
+test('course mounts and Compose entries match the configured LMS course records', async () => {
   const composeUrl = new URL('../../compose.yaml', import.meta.url);
-  const catalog = JSON.parse(await fs.readFile(catalogUrl, 'utf8'));
   const compose = await fs.readFile(composeUrl, 'utf8');
   const mountBlocks = compose.split('      - type: bind').slice(1);
 
-  assert.equal(COURSE_MOUNTS.length, catalog.length);
   assert.equal(mountBlocks.length, COURSE_MOUNTS.length);
-  for (const item of catalog) {
-    const mount = COURSE_MOUNTS.find(candidate => candidate.courseId === item._id.$oid);
-    assert.ok(mount, `Missing mount mapping for ${item._id.$oid}`);
-    assert.equal(mount.localPath, item.localPath);
+  for (const mount of COURSE_MOUNTS) {
     const block = mountBlocks.find(candidate =>
-      candidate.includes(`source: ${item.localPath}`) &&
+      candidate.includes(`source: ${mount.localPath}`) &&
       candidate.includes(`target: ${mount.mountPath}`)
     );
-    assert.ok(block, `Missing Compose bind mount for ${item._id.$oid}`);
+    assert.ok(block, `Missing Compose bind mount for ${mount.courseId}`);
     assert.match(block, /read_only: true/);
   }
 });

@@ -1,6 +1,6 @@
 module.exports = {
   content: [
-    './mr_h_studio_lms_course_portal.html',
+    './portal.html',
     './public/client/**/*.js'
   ],
   darkMode: 'class',

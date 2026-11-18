@@ -2,10 +2,10 @@
 
 This project keeps the supplied course portal as its authenticated learning UI and adds a Node.js/Express API, MongoDB persistence, filesystem course discovery, Mux playback authorization, student practice submissions, and a configurable NVIDIA-compatible evaluator.
 
-## Current development status
+## Deployment configuration
 
-- The only supplied catalog data is the eight course documents in `mh-study-hub.LMS.json`. The importer inserts missing IDs only and leaves existing course documents unchanged.
-- MongoDB, Mux, and NVIDIA credentials are not present in this workspace. The backend is ready to use them from environment variables, but database-backed flows cannot run until `MONGODB_URI` and `JWT_SECRET` are set.
+- The application reads courses from the existing MongoDB `LMS` collection and admissions from `admissions`. No JSON course catalog or student registration flow is used.
+- Database-backed flows require `MONGODB_URI` and `JWT_SECRET`; Mux and NVIDIA integrations are configured separately.
 - The referenced `./Project-1/courses/...` directories are not present. Filesystem discovery returns an unavailable state until the paths exist; it does not generate lessons or sample resources.
 - The Mux collection has no mappings yet. Add the actual course/lesson-to-playback IDs after course videos have been indexed and added to Mux.
 - The AI model is intentionally not selected. `NVIDIA_API_ENDPOINT`, `NVIDIA_MODEL`, and `NVIDIA_API_KEY` are required for evaluations.
@@ -13,20 +13,26 @@ This project keeps the supplied course portal as its authenticated learning UI a
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
+1. Install Node.js 24 or newer.
+2. Run `npm ci`.
 3. Copy `.env.example` to `.env`. Set a random `JWT_SECRET` of at least 32 characters and, when ready, `MONGODB_URI`. Do not commit `.env`.
-4. With `MONGODB_URI` set, import the supplied course catalog with `npm run import:courses`. It uses `$setOnInsert`; existing course records are not updated.
+4. Ensure the eight existing `LMS` course documents use the IDs and `localPath` values in `src/course-mounts.js`.
 5. Place each course folder at the exact source path listed in `compose.yaml`; do not substitute a parent directory.
 6. Run `npm run verify:course-sources` to reject missing or symlinked course sources.
 7. Run `docker compose up --build`, then open `http://localhost:4000`.
 8. Run `docker compose exec lms npm run verify:course-isolation` to check the live mounts and file access.
 
+The login accepts an existing `admissions.email` and a bcrypt `passwordHash`; no public account creation endpoint or UI is available. Set or reset an admission password from a private terminal with `npm run set-admission-password -- <email>`. After login, the account dialog lets the admission owner change their password and enrolled course. Course choices are restricted to records with configured, read-only course mounts.
+
+Payment proof paths in admissions are served only to the matching logged-in admission. Docker stores the files in the persistent `lms-uploads` volume at `/app/uploads`; copy existing files into that volume under their saved relative paths (for example `Payments/<admission-id>/payment-proofs/...`). No original host upload directory was available when this integration was added.
+
 Without MongoDB configured, the development server still serves the login UI and `/health` reports a degraded state; database-backed APIs return HTTP 503 with a configuration message. In production, the service refuses to start without both `MONGODB_URI` and a strong `JWT_SECRET`, and verifies that every configured course mount is read-only. In development only, an unset JWT secret is replaced with an ephemeral random secret, so sessions do not survive a server restart. `/health` reports integration configuration status without returning secret values. Running the server directly does not expose course content.
+
+Run `npm run dev` for local work. Its Node watch scope is restricted to `src` and `public`, so changes under `node_modules` do not restart the server. Production runs `node src/server.js` without a file watcher.
 
 ## Course filesystem format
 
-The catalog's existing `localPath` values are preserved and treated only as exact references paired with the corresponding MongoDB course IDs in `src/course-mounts.js`. The application never resolves those values against a general filesystem root. Compose mounts each course directory separately, read-only, at `/course-content/<course-id>`; it does not mount the catalog's parent directories. The supplied source paths are:
+Each `LMS` document's `localPath` is treated only as an exact reference paired with its MongoDB course ID in `src/course-mounts.js`. The application never resolves those values against a general filesystem root. Compose mounts each course directory separately, read-only, at `/course-content/<course-id>`; it does not mount parent directories. The configured source paths are:
 
 ```text
 Project-1/
@@ -82,13 +88,13 @@ Practice PDFs are discovered from actual files and unlocked after lesson complet
 
 ## MongoDB collections and relationships
 
-The existing `Course` collection is reused with its supplied `_id`, `courseName`, and `localPath` fields. The Mongoose course schema is non-strict to avoid dropping compatible fields already in a database.
+The existing `LMS` collection is reused with its `_id`, `courseName`, and `localPath` fields. The Mongoose course schema is non-strict to avoid dropping compatible fields already in the database.
 
-New collections are created by normal application use:
+The existing `admissions` collection stores login credentials as `passwordHash`; existing admission fields are preserved. Other activity collections are created by normal application use:
 
 | Collection | Purpose |
 | --- | --- |
-| `students` | Hashed credentials, generated student/login ID, and registered `courseId` |
+| `admissions` | Existing admission records, bcrypt password hashes, and the admitted course slug |
 | `lessonprogresses` | Student/course/lesson completion and playback progress |
 | `dailylearnings` | Per-student Asia/Kolkata daily completion and active reservation counters |
 | `playbacksessions` | Individual playback heartbeats, completion, and reservation cleanup |
@@ -96,7 +102,7 @@ New collections are created by normal application use:
 | `practicesubmissions` | Student answers, evaluation status, and saved reports |
 | `studentactivities` | Student-owned bookmarks, notes, ratings, and course favorites |
 
-Unique and lookup indexes are declared in `src/models.js` and are built by Mongoose when the app connects. Existing records are not migrated or rewritten. The course import is a separate, insert-only operation.
+Unique and lookup indexes for LMS activity are declared in `src/models.js` and built when the app connects. The admissions collection does not get automatic indexes or schema rewrites.
 
 ## Mux configuration and mapping
 
@@ -137,10 +143,12 @@ All student-specific routes require the HTTP-only session cookie and derive the 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/courses` | Available MongoDB courses for registration |
-| `POST` | `/api/auth/register` | Register, hash password, assign Student ID, save course reference |
-| `POST` | `/api/auth/login` | Authenticate Student ID and password |
+| `POST` | `/api/auth/login` | Authenticate an existing admission email and password |
 | `GET` | `/api/auth/me` | Authenticated student identity |
+| `POST` | `/api/auth/password` | Change the signed-in admission's password |
+| `PUT` | `/api/auth/course` | Change the signed-in admission's course |
 | `POST` | `/api/auth/logout` | Clear the session cookie |
+| `GET` | `/api/uploads/:path` | Stream the signed-in admission's own payment proof |
 | `GET` | `/api/courses/my-course/content` | Discover enrolled course modules, lessons, resources, and progress |
 | `GET` | `/api/courses/my-course/resources/:resourceId` | Authenticated course resource streaming |
 | `GET` | `/api/learning/progress` | Student lesson progress and daily quota |
@@ -166,5 +174,6 @@ All student-specific routes require the HTTP-only session cookie and derive the 
 - Passwords use bcrypt hashing; session JWTs are HTTP-only, same-site cookies.
 - Authentication endpoints are rate-limited, request bodies are schema-validated, and student resources are scoped server-side.
 - `helmet` headers and an origin check protect browser requests. Serve behind HTTPS in production and set `NODE_ENV=production`, `APP_ORIGIN`, and a strong `JWT_SECRET`.
+- Payment proof images are private, admission-owned files; do not make the uploads volume public or share it between unrelated applications.
 - Course sources are individually bind-mounted read-only and are not included in the Docker build context. MongoDB, Mux, and NVIDIA credentials are supplied through `.env`; they are not mounted into course directories.
 - MongoDB Atlas connection, real course folders, Mux asset mapping, and NVIDIA model selection remain deployment configuration tasks. Password recovery also needs an email provider before it can be enabled.

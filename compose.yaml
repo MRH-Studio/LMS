@@ -8,6 +8,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: ${PORT:-4000}
+      UPLOADS_DIRECTORY: /app/uploads
     ports:
       - "${PORT:-4000}:${PORT:-4000}"
     read_only: true
@@ -18,6 +19,7 @@ services:
     tmpfs:
       - /tmp
     volumes:
+      - lms-uploads:/app/uploads
       - type: bind
         source: ./Project-1/courses/Basic of SQL
         target: /course-content/6ae714b41e51f7b004b474e5
@@ -66,3 +68,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+volumes:
+  lms-uploads:
