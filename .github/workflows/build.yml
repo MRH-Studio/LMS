@@ -93,6 +93,8 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
           COOKIE_NAME: ${{ secrets.COOKIE_NAME }}
+          MUX_TOKEN_ID: ${{ secrets.MUX_TOKEN_ID }}
+          MUX_TOKEN_SECRET: ${{ secrets.MUX_TOKEN_SECRET }}
           MUX_SIGNING_KEY_ID: ${{ secrets.MUX_SIGNING_KEY_ID }}
           MUX_SIGNING_PRIVATE_KEY: ${{ secrets.MUX_SIGNING_PRIVATE_KEY }}
           MUX_SIGNED_TOKEN_TTL_SECONDS: ${{ secrets.MUX_SIGNED_TOKEN_TTL_SECONDS }}
@@ -134,6 +136,8 @@ jobs:
             --env JWT_SECRET \
             --env APP_ORIGIN \
             --env COOKIE_NAME \
+            --env MUX_TOKEN_ID \
+            --env MUX_TOKEN_SECRET \
             --env MUX_SIGNING_KEY_ID \
             --env MUX_SIGNING_PRIVATE_KEY \
             --env MUX_SIGNED_TOKEN_TTL_SECONDS \

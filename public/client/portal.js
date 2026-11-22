@@ -13,6 +13,7 @@ const state = {
   speed: 1,
   rating: 0,
   progressTimer: null,
+  playbackPoll: null,
   pendingResumeLessonId: null
 };
 
@@ -55,6 +56,16 @@ function showToast(message, type = 'info') {
 function formatTime(seconds) {
   const safe = Math.max(0, Math.floor(Number(seconds) || 0));
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+function cleanLessonTitle(value) {
+  const title = String(value || '')
+    .replace(/\.(?:mp4|m4v|mkv|webm|mov)$/i, '')
+    .replace(/(?:[-_ ]+[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}|[-_ ]+[a-f\d]{16,64})$/i, '')
+    .replace(/[._]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return title ? title.charAt(0).toLocaleUpperCase() + title.slice(1) : 'Untitled lesson';
 }
 
 function updateTimeline() {
@@ -478,6 +489,8 @@ async function selectLesson(lessonId, requestPlayback = true) {
   }
   state.playerSessionId = null;
   if (state.progressTimer) clearInterval(state.progressTimer);
+  if (state.playbackPoll) clearTimeout(state.playbackPoll);
+  state.playbackPoll = null;
   byId('lesson-badge').textContent = lesson.moduleTitle;
   byId('top-lesson-title').textContent = lesson.title;
   byId('about-lesson-heading').textContent = lesson.title;
@@ -495,23 +508,40 @@ async function selectLesson(lessonId, requestPlayback = true) {
   await loadLessonResources(lesson);
   await renderPractice(lesson);
 
-  if (lesson.progress?.completed) {
-    setPlayerMessage('This lesson is complete. Its practice materials are available below.');
-    return;
-  }
   if (!requestPlayback) {
-    setPlayerMessage('Select an eligible lesson to request authorized playback.');
+    setPlayerMessage(lesson.progress?.completed
+      ? 'This lesson is complete. Select it to re-watch the video or review its practice materials.'
+      : 'Select an eligible lesson to request authorized playback.');
     return;
   }
   if (!lessonIsUnlocked(lesson)) {
     setPlayerMessage('Complete the earlier lessons to unlock this video.');
     return;
   }
-  try {
+  const startPlayback = async () => {
     const playback = await api('/api/learning/video/start', {
       method: 'POST',
       body: JSON.stringify({ lessonId })
     });
+    if (state.activeLesson?.id !== lessonId) {
+      if (playback.sessionId) {
+        await api('/api/learning/video/stop', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: playback.sessionId })
+        }).catch(() => {});
+      }
+      return;
+    }
+    if (playback.preparing) {
+      setPlayerMessage(playback.message || 'Your lesson video is being prepared. This may take a few minutes.');
+      byId('slide-status-pill').textContent = playback.status === 'uploading' ? 'Preparing' : 'Unavailable';
+      if (playback.status === 'uploading') {
+        state.playbackPoll = window.setTimeout(() => {
+          startPlayback().catch(handlePlaybackError);
+        }, 5000);
+      }
+      return;
+    }
     state.playerSessionId = playback.sessionId;
     player.playbackId = playback.playback.playbackId;
     player.setAttribute('playback-id', playback.playback.playbackId);
@@ -522,11 +552,13 @@ async function selectLesson(lessonId, requestPlayback = true) {
     byId('slide-status-pill').textContent = 'Ready';
     player.addEventListener('play', () => { byId('slide-status-pill').textContent = 'Playing'; }, { once: true });
     state.progressTimer = window.setInterval(sendPlaybackProgress, 10000);
-  } catch (error) {
+  };
+  const handlePlaybackError = error => {
     setPlayerMessage(error.message);
-    if (error.status === 429) showToast('Your daily learning limit has been reached. Complete your practice and return tomorrow for the next lessons.');
+    if (error.status === 429) showToast("You have completed today's 3 lessons. The next 3 videos will unlock tomorrow.");
     else showToast(error.message);
-  }
+  };
+  startPlayback().catch(handlePlaybackError);
 }
 
 async function sendPlaybackProgress() {
@@ -572,7 +604,7 @@ async function completeCurrentVideo() {
       player.pause?.();
       player.currentTime = 0;
       player.removeAttribute('playback-id');
-      setPlayerMessage('Your daily learning limit has been reached. Complete your practice and return tomorrow for the next lessons.');
+      setPlayerMessage("You have completed today's 3 lessons. The next 3 videos will unlock tomorrow.");
       await loadNextVideos().catch(() => {});
     }
     showToast(error.message);
@@ -586,18 +618,25 @@ async function loadNextVideos() {
   container.replaceChildren();
   const title = document.createElement('p');
   title.className = 'text-[11px] font-bold tracking-wider text-slate-400 uppercase';
-  title.textContent = `Next lessons · ${queue.daily.remaining}/4 videos remaining today`;
+  title.textContent = `Next lessons · ${queue.daily.remaining}/${queue.daily.limit} videos remaining today`;
   container.append(title);
   for (const item of queue.videos) {
     const row = document.createElement('p');
     row.className = 'text-xs text-slate-300 truncate';
-    row.textContent = `${item.eligible ? '▶' : '•'} ${item.title}${item.reason === 'prerequisite' ? ' · locked' : ''}`;
+    const status = item.muxStatus === 'uploading' ? ' · preparing video' :
+      item.muxStatus === 'error' ? ' · video preparation failed' : '';
+    row.textContent = `${item.eligible ? '▶' : '•'} ${cleanLessonTitle(item.title)}${item.reason === 'prerequisite' ? ' · locked' : ''}${status}`;
     container.append(row);
   }
-  if (queue.daily.remaining === 0) {
+  if (queue.daily.completed >= queue.daily.limit) {
     const limit = document.createElement('p');
     limit.className = 'text-xs text-amber-300';
-    limit.textContent = 'Your daily learning limit has been reached. Complete your practice and return tomorrow for the next lessons.';
+    limit.textContent = "You have completed today's 3 lessons. The next 3 videos will unlock tomorrow.";
+    container.append(limit);
+  } else if (queue.daily.remaining === 0) {
+    const limit = document.createElement('p');
+    limit.className = 'text-xs text-amber-300';
+    limit.textContent = 'Your daily lesson slots are currently in use. Try again after an active video session ends.';
     container.append(limit);
   }
 }
@@ -625,7 +664,7 @@ async function refreshAnalytics() {
   byId('modal-pending-exercises').textContent = String(analytics.pendingExercises);
   byId('analytics-subtitle').textContent = `${analytics.course.courseName} · Student: ${state.student.fullName}`;
   const dailyButton = byId('daily-limit-indicator');
-  dailyButton.title = `${analytics.dailyVideosCompleted}/4 videos completed today · ${analytics.dailyVideosRemaining} remaining`;
+  dailyButton.title = `${analytics.dailyVideosCompleted}/${analytics.dailyLimit} videos completed today · ${analytics.dailyVideosRemaining} remaining`;
   byId('daily-limit-dot').classList.toggle('bg-rose-500', analytics.dailyVideosRemaining === 0);
   byId('daily-limit-dot').classList.toggle('bg-blue-500', analytics.dailyVideosRemaining > 0);
   const lessonProgress = new Map(progress.lessons.map(item => [item.lessonId, item]));
@@ -837,6 +876,7 @@ async function initializePortal() {
     state.course = data.course;
     state.modules = data.modules;
     state.lessons = data.lessons;
+    for (const lesson of state.lessons) lesson.title = cleanLessonTitle(lesson.title || lesson.filename);
     state.resources = data.resources;
     byId('course-title').textContent = data.course.courseName;
     byId('rating-course-name').textContent = data.course.courseName;
@@ -844,8 +884,13 @@ async function initializePortal() {
       setPlayerMessage('Course materials are pending. The configured course localPath does not currently exist.');
     }
     renderSyllabus();
-    await Promise.all([refreshAnalytics(), loadActivities()]);
-    if (state.lessons.length) await selectLesson(state.lessons.find(lesson => !lesson.progress?.completed)?.id || state.lessons[0].id, false);
+    await Promise.all([refreshAnalytics(), loadActivities(), loadNextVideos()]);
+    if (state.lessons.length) {
+      const firstEligibleLesson = state.lessons.find(lesson =>
+        !lesson.progress?.completed && lessonIsUnlocked(lesson)
+      );
+      await selectLesson(firstEligibleLesson?.id || state.lessons[0].id, Boolean(firstEligibleLesson));
+    }
     else {
       byId('stat-total-lessons').textContent = '0';
       byId('stat-completed-lessons').textContent = '0';

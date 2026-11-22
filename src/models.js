@@ -45,8 +45,8 @@ lessonProgressSchema.index({ studentId: 1, courseId: 1, lessonId: 1 }, { unique:
 const dailyLearningSchema = new Schema({
   studentId: { type: Schema.Types.ObjectId, ref: 'Student', required: true },
   localDate: { type: String, required: true },
-  completedCount: { type: Number, default: 0, min: 0, max: 4 },
-  activeCount: { type: Number, default: 0, min: 0, max: 4 }
+  completedCount: { type: Number, default: 0, min: 0, max: 3 },
+  activeCount: { type: Number, default: 0, min: 0, max: 3 }
 }, { timestamps: true });
 dailyLearningSchema.index({ studentId: 1, localDate: 1 }, { unique: true });
 
@@ -55,6 +55,7 @@ const playbackSessionSchema = new Schema({
   courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
   lessonId: { type: String, required: true },
   localDate: { type: String, required: true },
+  quotaExempt: { type: Boolean, default: false },
   maxPositionSeconds: { type: Number, default: 0, min: 0 },
   watchedSeconds: { type: Number, default: 0, min: 0 },
   lastReportedAt: Date,
@@ -67,8 +68,10 @@ playbackSessionSchema.index({ studentId: 1, courseId: 1, lessonId: 1, localDate:
 const muxMappingSchema = new Schema({
   courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
   lessonId: { type: String, required: true },
-  playbackId: { type: String, required: true, trim: true },
-  policy: { type: String, enum: ['public', 'signed'], default: 'signed' }
+  assetId: { type: String, trim: true },
+  playbackId: { type: String, trim: true },
+  policy: { type: String, enum: ['public', 'signed'], default: 'signed' },
+  status: { type: String, enum: ['uploading', 'ready', 'error', 'deleting', 'deleted'], default: 'ready' }
 }, { timestamps: true });
 muxMappingSchema.index({ courseId: 1, lessonId: 1 }, { unique: true });
 

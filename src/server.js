@@ -16,7 +16,7 @@ import practiceRoutes from './routes/practice.js';
 import analyticsRoutes from './routes/analytics.js';
 import uploadsRoutes from './routes/uploads.js';
 import { getAiConfigurationStatus } from './services/ai.js';
-import { getMuxConfigurationStatus } from './services/mux.js';
+import { cleanupPreviousDayMuxAssets, getMuxConfigurationStatus } from './services/mux.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -131,6 +131,12 @@ async function start() {
   if (config.nodeEnv === 'production') await assertCourseMountsReadOnly();
   if (config.mongoUri) await connectDatabase(config.mongoUri, config.mongoDbName);
   else console.warn('MONGODB_URI is unset; serving the login UI with database-backed APIs disabled.');
+  if (mongoose.connection.readyState === 1 && config.muxTokenId && config.muxTokenSecret) {
+    const cleanup = () => cleanupPreviousDayMuxAssets()
+      .catch(error => console.error('Unable to clean up previous-day Mux assets:', error));
+    void cleanup();
+    setInterval(cleanup, 60 * 60 * 1000).unref();
+  }
   const server = app.listen(config.port, () => {
     console.log(`MR.H Studio LMS listening at http://localhost:${config.port}`);
     console.log(`Student portal: http://localhost:${config.port}/portal`);

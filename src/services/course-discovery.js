@@ -38,11 +38,14 @@ function stableId(relativePath) {
 }
 
 function cleanTitle(filename) {
-  return path.basename(filename, path.extname(filename))
+  const basename = path.basename(filename, path.extname(filename))
+    .replace(/(?:[-_ ]+[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}|[-_ ]+[a-f\d]{16,64})$/i, '')
     .replace(/^\s*(?:module|lesson|video)?\s*\d+(?:[._ -]+\d+)?\s*[-_.):]*\s*/i, '')
     .replace(/[._]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim() || path.basename(filename, path.extname(filename));
+    .trim();
+  const title = basename || path.basename(filename, path.extname(filename));
+  return title.charAt(0).toLocaleUpperCase() + title.slice(1);
 }
 
 function comparisonKey(value) {

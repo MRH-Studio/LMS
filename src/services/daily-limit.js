@@ -1,7 +1,8 @@
 import { DailyLearning, PlaybackSession } from '../models.js';
 import { HttpError } from '../errors.js';
 
-export const DAILY_VIDEO_LIMIT = 4;
+export const DAILY_VIDEO_LIMIT = 3;
+export const DAILY_LIMIT_MESSAGE = "You have completed today's 3 lessons. The next 3 videos will unlock tomorrow.";
 
 export function indiaCalendarDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -36,6 +37,7 @@ export async function releaseExpiredReservations(studentId) {
   const expiredBefore = new Date(Date.now() - 2 * 60 * 60 * 1000);
   const expired = await PlaybackSession.find({
     studentId,
+    quotaExempt: { $ne: true },
     completedAt: null,
     releasedAt: null,
     lastReportedAt: { $lt: expiredBefore }
@@ -109,7 +111,7 @@ export async function reserveDailySlot(studentId, localDate = indiaCalendarDate(
     { $inc: { activeCount: 1 } },
     { new: true }
   );
-  if (!record) throw new HttpError(429, 'Your daily learning limit has been reached. Complete your practice and return tomorrow for the next lessons.');
+  if (!record) throw new HttpError(429, DAILY_LIMIT_MESSAGE);
   return record;
 }
 

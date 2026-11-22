@@ -7,7 +7,7 @@ This project keeps the supplied course portal as its authenticated learning UI a
 - The application reads courses from the existing MongoDB `LMS` collection and admissions from `admissions`. No JSON course catalog or student registration flow is used.
 - Database-backed flows require `MONGODB_URI` and `JWT_SECRET`; Mux and NVIDIA integrations are configured separately.
 - The referenced `./Project-1/courses/...` directories are not present. Filesystem discovery returns an unavailable state until the paths exist; it does not generate lessons or sample resources.
-- The Mux collection has no mappings yet. Add the actual course/lesson-to-playback IDs after course videos have been indexed and added to Mux.
+- Mux mappings are created automatically as students reach their next lessons. The server securely streams local lesson files to Mux and records each asset's preparation state; daily cleanup removes previous-day watched assets when no playback session is active.
 - The AI model is intentionally not selected. `NVIDIA_API_ENDPOINT`, `NVIDIA_MODEL`, and `NVIDIA_API_KEY` are required for evaluations.
 - Practice answers are sent to the configured external AI provider only after the student confirms the disclosure in the portal. Students should not submit sensitive personal information as practice answers.
 
@@ -99,7 +99,7 @@ The existing `students` collection is the login source. Existing student records
 | `lessonprogresses` | Student/course/lesson completion and playback progress |
 | `dailylearnings` | Per-student Asia/Kolkata daily completion and active reservation counters |
 | `playbacksessions` | Individual playback heartbeats, completion, and reservation cleanup |
-| `muxmappings` | Explicit course/lesson IDs mapped to Mux playback IDs and public/signed policy |
+| `muxmappings` | Course/lesson asset IDs, playback IDs, public/signed policy, and upload/preparation status |
 | `practicesubmissions` | Student answers, evaluation status, and saved reports |
 | `studentactivities` | Student-owned bookmarks, notes, ratings, and course favorites |
 
@@ -107,20 +107,22 @@ Unique and lookup indexes for LMS activity are declared in `src/models.js` and b
 
 ## Mux configuration and mapping
 
-Set `MUX_SIGNING_KEY_ID` and `MUX_SIGNING_PRIVATE_KEY` for signed playback. Use the private key value returned by Mux (base64-encoded PEM) or PEM text; it stays on the server. Only a time-limited playback JWT for the mapped lesson is returned to the browser. Mappings use the `MuxMapping` collection and must be created from actual Mux values, for example:
+Set `MUX_TOKEN_ID` and `MUX_TOKEN_SECRET` to enable server-side direct uploads and daily deletion of previous-day watched assets, and set `MUX_SIGNING_KEY_ID` and `MUX_SIGNING_PRIVATE_KEY` for signed playback. Use the private key value returned by Mux (base64-encoded PEM) or PEM text; it stays on the server. Only a time-limited playback JWT for a ready, signed asset is returned to the browser. Automatic uploads use Mux Direct Uploads, stream from the authorized read-only lesson path, and persist `assetId`, `playbackId`, `policy`, and `status` (`uploading`, `ready`, `error`, `deleting`, `deleted`) in `MuxMapping`. Concurrent login, queue, and playback requests share the same per-course/lesson mapping and cannot start duplicate uploads. A video still preparing is shown as such in the player, which polls until ready. Daily cleanup considers lessons with playback activity on the previous Asia/Kolkata calendar day, preserves assets with an active session, and marks successfully removed (or already missing) Mux assets as `deleted`; selecting such a lesson queues a fresh upload. Existing manual mappings remain supported; a ready mapping has this shape:
 
 ```json
 {
   "courseId": "<existing Course ObjectId>",
   "lessonId": "<24-character ID returned by course discovery>",
+  "assetId": "<actual Mux asset ID>",
   "playbackId": "<actual Mux playback ID>",
-  "policy": "signed"
+  "policy": "signed",
+  "status": "ready"
 }
 ```
 
-Mappings can be inserted through the MongoDB Atlas UI or an authorized administrative migration. A missing mapping is reported as unavailable; local video names are never treated as Mux IDs. Public playback is supported only when explicitly mapped with `policy: "public"`.
+Mappings can still be inserted through the MongoDB Atlas UI or an authorized administrative migration. Local video names are never treated as Mux IDs. Public playback is supported only when explicitly mapped with `policy: "public"`.
 
-The player requests playback only when an authenticated student selects an eligible lesson. The backend checks ownership, sequential prerequisites, Mux mapping, and the per-student daily limit. Completion requires an ended Mux playback and server-recorded playback heartbeats; a click or play event alone does not complete a lesson. Daily reservations are atomic and capped at four per Asia/Kolkata calendar day; expired abandoned reservations are released after two hours. Token expiry must be configured long enough for the longest asset.
+The player requests playback automatically for the first unlocked lesson when the portal loads and when an authenticated student selects an unlocked lesson, including previously completed lessons. On login and dashboard load, the server prepares at most the next three uncompleted lessons in the background. The backend checks ownership, sequential prerequisites, ready Mux mapping, and the per-student daily limit. Re-watching a completed lesson does not reserve or consume a daily slot. Completion requires an ended Mux playback and server-recorded playback heartbeats; a click or play event alone does not complete a lesson. New lesson reservations are atomic and capped at three per Asia/Kolkata calendar day; after the third completion the portal says, "You have completed today's 3 lessons. The next 3 videos will unlock tomorrow." Expired abandoned reservations are released after two hours. Token expiry must be configured long enough for the longest asset.
 
 The playback implementation uses the official Mux Player web component in the existing player area. Mux currently describes this component as being in maintenance mode and recommends Video.js for new projects; swapping the browser adapter does not change the backend mapping or authorization APIs. See [Mux secure playback](https://www.mux.com/docs/guides/secure-video-playback) and [Mux Player for web](https://www.mux.com/docs/guides/mux-player-web).
 
@@ -153,8 +155,8 @@ All student-specific routes require the HTTP-only session cookie and derive the 
 | `GET` | `/api/courses/my-course/content` | Discover enrolled course modules, lessons, resources, and progress |
 | `GET` | `/api/courses/my-course/resources/:resourceId` | Authenticated course resource streaming |
 | `GET` | `/api/learning/progress` | Student lesson progress and daily quota |
-| `GET` | `/api/learning/next-videos` | Next two lesson queue entries |
-| `POST` | `/api/learning/video/start` | Authorize Mux playback and atomically reserve a daily slot |
+| `GET` | `/api/learning/next-videos` | Next three uncompleted lesson queue entries and Mux preparation states |
+| `POST` | `/api/learning/video/start` | Prepare or authorize Mux playback; reserve a daily slot only for a new completion |
 | `POST` | `/api/learning/video/progress` | Persist playback heartbeat |
 | `POST` | `/api/learning/video/complete` | Verify and persist completion |
 | `POST` | `/api/learning/video/stop` | Release an abandoned active reservation |

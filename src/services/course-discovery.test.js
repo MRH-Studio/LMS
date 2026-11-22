@@ -35,6 +35,19 @@ test('discovers videos as lessons and associates same-basename materials', async
   assert.equal(content.lessons.some(lesson => lesson.filename.endsWith('.pdf')), false);
 });
 
+test('removes video extensions and trailing UUIDs from fallback lesson titles without reusing IDs', async t => {
+  const { course, courseDir, mounts } = await fixture(t);
+  const moduleDir = path.join(courseDir, 'Module 1');
+  await fs.writeFile(path.join(moduleDir, 'intro-651cb6e9-a9d8-407f-84c4-eb175d36b2d2.mp4'), 'first video');
+  await fs.writeFile(path.join(moduleDir, 'intro-651cb6e9-a9d8-407f-84c4-eb175d36b2d2.webm'), 'second video');
+  await fs.writeFile(path.join(moduleDir, 'review-abcdef0123456789abcdef0123456789abcdef01.mov'), 'third video');
+
+  const content = await discoverCourse(course, mounts);
+
+  assert.deepEqual(content.lessons.map(lesson => lesson.title), ['Intro', 'Intro', 'Review']);
+  assert.notEqual(content.lessons[0].id, content.lessons[1].id);
+});
+
 test('reports videos without a module and absent course folders without inventing lessons', async t => {
   const { course, courseDir, mounts } = await fixture(t);
   await fs.writeFile(path.join(courseDir, 'loose-video.mp4'), 'video');

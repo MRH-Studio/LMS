@@ -3,7 +3,7 @@ import { authenticate } from '../middleware/auth.js';
 import { asyncRoute, HttpError } from '../errors.js';
 import { Course, LessonProgress, PracticeSubmission, StudentActivity } from '../models.js';
 import { discoverCourse, getLessonPractice } from '../services/course-discovery.js';
-import { getDailyRecord } from '../services/daily-limit.js';
+import { DAILY_VIDEO_LIMIT, getDailyRecord } from '../services/daily-limit.js';
 
 const router = Router();
 router.use(authenticate);
@@ -43,8 +43,8 @@ router.get('/student', asyncRoute(async (req, res) => {
     completedLessons: completed,
     progressPercent: content.lessons.length ? Math.round(completed / content.lessons.length * 100) : 0,
     dailyVideosCompleted: daily?.completedCount || 0,
-    dailyVideosRemaining: Math.max(0, 4 - (daily?.completedCount || 0) - (daily?.activeCount || 0)),
-    dailyLimit: 4,
+    dailyVideosRemaining: Math.max(0, DAILY_VIDEO_LIMIT - (daily?.completedCount || 0) - (daily?.activeCount || 0)),
+    dailyLimit: DAILY_VIDEO_LIMIT,
     learningTimeSeconds: progress.reduce((sum, item) => sum + (item.watchedSeconds || 0), 0),
     practiceSubmissions: submissions.length,
     averageEvaluationScore: averageScore,
