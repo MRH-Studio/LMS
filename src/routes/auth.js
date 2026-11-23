@@ -9,7 +9,6 @@ import { findAdmissionCourse, getAvailableCourses } from '../services/admissions
 import { admissionPaymentProofUrl } from '../services/admission-files.js';
 import { hashStudentPassword, verifyStudentPassword } from '../services/student-password.js';
 import { isStudentAccountActive } from '../services/student-access.js';
-import { prepareNextMuxLessonsForStudent } from '../services/mux.js';
 
 const router = Router();
 const loginSchema = z.object({
@@ -59,8 +58,6 @@ router.post('/login', asyncRoute(async (req, res) => {
   }
   const course = await findAdmissionCourse(student.course);
   if (!course) throw new HttpError(409, 'Your enrolled course is no longer available.');
-  void prepareNextMuxLessonsForStudent(course, student._id)
-    .catch(error => console.error(`Unable to queue Mux preparation for student ${student._id}:`, error));
   await setSessionCookie(res, student, input.rememberMe === true);
   res.json({ student: { fullName: student.fullName || student.name, email: student.email } });
 }));

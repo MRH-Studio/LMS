@@ -16,7 +16,6 @@ import practiceRoutes from './routes/practice.js';
 import analyticsRoutes from './routes/analytics.js';
 import uploadsRoutes from './routes/uploads.js';
 import { getAiConfigurationStatus } from './services/ai.js';
-import { cleanupPreviousDayMuxAssets, getMuxConfigurationStatus } from './services/mux.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -41,9 +40,9 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       fontSrc: ["'self'"],
-      imgSrc: ["'self'", 'data:', 'https://image.mux.com'],
-      connectSrc: ["'self'", 'https://stream.mux.com', 'https://image.mux.com'],
-      mediaSrc: ["'self'", 'blob:', 'https://stream.mux.com'],
+      imgSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      mediaSrc: ["'self'", 'blob:'],
       workerSrc: ["'self'", 'blob:'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
@@ -90,19 +89,12 @@ app.get('/vendor/lucide.min.js', (req, res, next) => {
     if (error) next(error);
   });
 });
-app.get('/vendor/mux-player.js', (req, res, next) => {
-  res.sendFile(path.join(projectRoot, 'node_modules', '@mux', 'mux-player', 'dist', 'mux-player.js'), error => {
-    if (error) next(error);
-  });
-});
-
 app.get('/health', (req, res) => {
   const connected = mongoose.connection.readyState === 1;
   res.json({
     status: connected ? 'ok' : 'degraded',
     integrations: {
       database: connected ? 'connected' : 'not_configured',
-      mux: getMuxConfigurationStatus(),
       ai: getAiConfigurationStatus()
     }
   });
@@ -131,12 +123,6 @@ async function start() {
   if (config.nodeEnv === 'production') await assertCourseMountsReadOnly();
   if (config.mongoUri) await connectDatabase(config.mongoUri, config.mongoDbName);
   else console.warn('MONGODB_URI is unset; serving the login UI with database-backed APIs disabled.');
-  if (mongoose.connection.readyState === 1 && config.muxTokenId && config.muxTokenSecret) {
-    const cleanup = () => cleanupPreviousDayMuxAssets()
-      .catch(error => console.error('Unable to clean up previous-day Mux assets:', error));
-    void cleanup();
-    setInterval(cleanup, 60 * 60 * 1000).unref();
-  }
   const server = app.listen(config.port, () => {
     console.log(`MR.H Studio LMS listening at http://localhost:${config.port}`);
     console.log(`Student portal: http://localhost:${config.port}/portal`);

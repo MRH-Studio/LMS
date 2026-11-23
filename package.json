@@ -18,7 +18,6 @@
     "verify:course-isolation": "node scripts/verify-course-isolation.js"
   },
   "dependencies": {
-    "@mux/mux-player": "3.9.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",

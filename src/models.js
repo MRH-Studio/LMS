@@ -65,16 +65,6 @@ const playbackSessionSchema = new Schema({
 playbackSessionSchema.index({ studentId: 1, createdAt: -1 });
 playbackSessionSchema.index({ studentId: 1, courseId: 1, lessonId: 1, localDate: 1 });
 
-const muxMappingSchema = new Schema({
-  courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
-  lessonId: { type: String, required: true },
-  assetId: { type: String, trim: true },
-  playbackId: { type: String, trim: true },
-  policy: { type: String, enum: ['public', 'signed'], default: 'signed' },
-  status: { type: String, enum: ['uploading', 'ready', 'error', 'deleting', 'deleted'], default: 'ready' }
-}, { timestamps: true });
-muxMappingSchema.index({ courseId: 1, lessonId: 1 }, { unique: true });
-
 const practiceSubmissionSchema = new Schema({
   studentId: { type: Schema.Types.ObjectId, ref: 'Student', required: true },
   courseId: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
@@ -113,6 +103,5 @@ export const Admission = mongoose.models.Admission || mongoose.model('Admission'
 export const LessonProgress = mongoose.models.LessonProgress || mongoose.model('LessonProgress', lessonProgressSchema);
 export const DailyLearning = mongoose.models.DailyLearning || mongoose.model('DailyLearning', dailyLearningSchema);
 export const PlaybackSession = mongoose.models.PlaybackSession || mongoose.model('PlaybackSession', playbackSessionSchema);
-export const MuxMapping = mongoose.models.MuxMapping || mongoose.model('MuxMapping', muxMappingSchema);
 export const PracticeSubmission = mongoose.models.PracticeSubmission || mongoose.model('PracticeSubmission', practiceSubmissionSchema);
 export const StudentActivity = mongoose.models.StudentActivity || mongoose.model('StudentActivity', activitySchema);

@@ -20,6 +20,7 @@ test('discovers videos as lessons and associates same-basename materials', async
   const { course, courseDir, mounts } = await fixture(t);
   const moduleDir = path.join(courseDir, 'Module 1');
   await fs.writeFile(path.join(moduleDir, '01 - Introduction.mp4'), 'video');
+  await fs.writeFile(path.join(moduleDir, '02 - Followup.ogg'), 'video');
   await fs.writeFile(path.join(moduleDir, '01 - Introduction.pdf'), 'pdf');
   await fs.writeFile(path.join(moduleDir, 'starter.sql'), 'select 1;');
   const content = await discoverCourse(course, mounts);
@@ -27,8 +28,9 @@ test('discovers videos as lessons and associates same-basename materials', async
   assert.equal(content.available, true);
   assert.equal(content.modules.length, 1);
   assert.equal(content.modules[0].title, 'Module 1');
-  assert.equal(content.lessons.length, 1);
-  assert.equal(content.lessons[0].title, 'Introduction');
+  assert.equal(content.lessons.length, 2);
+  assert.equal(content.lessons.some(lesson => lesson.filename.endsWith('.ogg')), true);
+  assert.equal(content.lessons.find(lesson => lesson.filename.endsWith('.mp4')).title, 'Introduction');
   assert.equal(content.lessons[0].resources.length, 1);
   assert.equal(content.lessons[0].resources[0].type, 'pdf');
   assert.equal(content.resources.some(resource => resource.type === 'code'), true);

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -6,11 +7,10 @@ import { asyncRoute, HttpError } from '../errors.js';
 import {
   Course,
   LessonProgress,
-  MuxMapping,
   PlaybackSession,
   StudentActivity
 } from '../models.js';
-import { discoverCourse } from '../services/course-discovery.js';
+import { discoverCourse, resolveLessonFile } from '../services/course-discovery.js';
 import {
   DAILY_LIMIT_MESSAGE,
   DAILY_VIDEO_LIMIT,
@@ -21,13 +21,7 @@ import {
   releaseExpiredReservations,
   reserveDailySlot
 } from '../services/daily-limit.js';
-import {
-  createPlaybackDetails,
-  cleanupPreviousDayMuxAssets,
-  isMuxMappingReady,
-  prepareNextMuxLessons,
-  queueMuxAssetPreparation
-} from '../services/mux.js';
+import { getVideoMimeType, streamVideoFile } from '../services/video-stream.js';
 
 const router = Router();
 router.use(authenticate);
@@ -38,12 +32,6 @@ const progressSchema = z.object({
   duration: z.number().finite().min(1).max(36000),
   playing: z.boolean()
 });
-
-function triggerPreviousDayMuxCleanup() {
-  void cleanupPreviousDayMuxAssets().catch(error => {
-    console.error('Unable to clean up previous-day Mux assets:', error);
-  });
-}
 
 async function getEnrolledCourse(student) {
   const course = await Course.findById(student.courseId).select('_id courseName localPath');
@@ -95,12 +83,6 @@ router.get('/next-videos', asyncRoute(async (req, res) => {
   ]);
   const completed = new Set(records.map(record => record.lessonId));
   const next = content.lessons.filter(lesson => !completed.has(lesson.id)).slice(0, 3);
-  await prepareNextMuxLessons(course, next);
-  const mappings = await MuxMapping.find({
-    courseId: course._id,
-    lessonId: { $in: next.map(lesson => lesson.id) }
-  }).select('lessonId status').lean();
-  const mappingByLesson = new Map(mappings.map(mapping => [mapping.lessonId, mapping]));
   const firstEligibleIndex = content.lessons.findIndex(lesson => !completed.has(lesson.id));
   res.json({
     videos: next.map(lesson => ({
@@ -110,8 +92,7 @@ router.get('/next-videos', asyncRoute(async (req, res) => {
       eligible: content.lessons.indexOf(lesson) === firstEligibleIndex &&
         daily.completedCount + daily.activeCount < DAILY_VIDEO_LIMIT,
       reason: daily.completedCount + daily.activeCount >= DAILY_VIDEO_LIMIT ? 'daily_limit' :
-        (content.lessons.indexOf(lesson) === firstEligibleIndex ? null : 'prerequisite'),
-      muxStatus: mappingByLesson.get(lesson.id)?.status || 'missing'
+        (content.lessons.indexOf(lesson) === firstEligibleIndex ? null : 'prerequisite')
     })),
     daily: {
       completed: daily.completedCount,
@@ -130,7 +111,6 @@ router.post('/video/start', asyncRoute(async (req, res) => {
   if (lessonIndex < 0) throw new HttpError(404, 'Lesson was not found in your registered course.');
   const lesson = content.lessons[lessonIndex];
   const localDate = indiaCalendarDate();
-  triggerPreviousDayMuxCleanup();
 
   const priorLessonIds = content.lessons.slice(0, lessonIndex).map(item => item.id);
   const completedPrior = await LessonProgress.find({
@@ -146,18 +126,10 @@ router.post('/video/start', asyncRoute(async (req, res) => {
     lessonId: lesson.id
   }).lean();
   const quotaExempt = savedProgress?.completed === true;
-  const mapping = await MuxMapping.findOne({ courseId: course._id, lessonId: lesson.id });
-  if (!isMuxMappingReady(mapping)) {
-    const preparation = await queueMuxAssetPreparation(course, lesson);
-    const status = preparation?.status || 'error';
-    return res.json({
-      preparing: true,
-      status,
-      message: preparation?.preparationError ||
-        (status === 'error' ? 'Video preparation failed. Please try again later.' : 'Your lesson video is being prepared.')
-    });
+  const resolved = await resolveLessonFile(course, lesson.id);
+  if (!getVideoMimeType(path.extname(resolved.lesson.filename))) {
+    throw new HttpError(415, 'This lesson video format is not supported.');
   }
-  const playback = await createPlaybackDetails(mapping);
   await releaseExpiredReservations(req.student._id);
   if (!quotaExempt) await reserveDailySlot(req.student._id, localDate);
   let playbackSession;
@@ -176,31 +148,33 @@ router.post('/video/start', asyncRoute(async (req, res) => {
     if (!quotaExempt) await releaseDailySlot(req.student._id, localDate);
     throw error;
   }
-  const mappingStillReady = await MuxMapping.findOne({
-    courseId: course._id,
-    lessonId: lesson.id
-  }).select('playbackId status').lean();
-  if (!isMuxMappingReady(mappingStillReady)) {
-    await PlaybackSession.updateOne(
-      { _id: playbackSession._id, releasedAt: null },
-      { $set: { releasedAt: new Date() } }
-    );
-    if (!quotaExempt) await releaseDailySlot(req.student._id, localDate);
-    const preparation = await queueMuxAssetPreparation(course, lesson);
-    const status = preparation?.status || 'error';
-    return res.json({
-      preparing: true,
-      status,
-      message: preparation?.preparationError ||
-        (status === 'error' ? 'Video preparation failed. Please try again later.' : 'Your lesson video is being prepared.')
-    });
-  }
   res.json({
     sessionId: playbackSession._id,
     lesson: { id: lesson.id, title: lesson.title, moduleTitle: lesson.moduleTitle },
-    playback,
+    streamUrl: `/api/learning/video/${lesson.id}?sessionId=${playbackSession._id}`,
     dailyLimit: DAILY_VIDEO_LIMIT
   });
+}));
+
+router.get('/video/:lessonId', asyncRoute(async (req, res, next) => {
+  const parsedLessonId = lessonIdSchema.safeParse(req.params.lessonId);
+  const parsedSessionId = lessonIdSchema.safeParse(req.query.sessionId);
+  if (!parsedLessonId.success || !parsedSessionId.success) {
+    throw new HttpError(400, 'A valid lesson and playback session are required.');
+  }
+  const course = await getEnrolledCourse(req.student);
+  const session = await PlaybackSession.findOne({
+    _id: parsedSessionId.data,
+    studentId: req.student._id,
+    courseId: course._id,
+    lessonId: parsedLessonId.data,
+    completedAt: null,
+    releasedAt: null
+  }).lean();
+  if (!session) throw new HttpError(404, 'Active playback session was not found.');
+
+  const { lesson, absolute } = await resolveLessonFile(course, parsedLessonId.data);
+  return streamVideoFile(req, res, next, absolute, lesson.filename);
 }));
 
 router.post('/video/progress', asyncRoute(async (req, res) => {
@@ -334,7 +308,6 @@ router.post('/video/complete', asyncRoute(async (req, res) => {
     throw new HttpError(429, DAILY_LIMIT_MESSAGE);
   }
   const daily = await getDailyRecord(req.student._id);
-  if (daily.completedCount >= DAILY_VIDEO_LIMIT) triggerPreviousDayMuxCleanup();
   res.json({
     completed: true,
     daily: {

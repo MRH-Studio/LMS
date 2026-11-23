@@ -1,5 +1,3 @@
-import '/vendor/mux-player.js';
-
 const state = {
   student: null,
   course: null,
@@ -10,15 +8,13 @@ const state = {
   activeLesson: null,
   playerSessionId: null,
   analytics: null,
-  speed: 1,
   rating: 0,
   progressTimer: null,
-  playbackPoll: null,
   pendingResumeLessonId: null
 };
 
 const byId = id => document.getElementById(id);
-const player = byId('mux-player');
+const player = byId('lesson-video');
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -60,7 +56,7 @@ function formatTime(seconds) {
 
 function cleanLessonTitle(value) {
   const title = String(value || '')
-    .replace(/\.(?:mp4|m4v|mkv|webm|mov)$/i, '')
+    .replace(/\.(?:mp4|m4v|mkv|webm|mov|ogg|ogv)$/i, '')
     .replace(/(?:[-_ ]+[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}|[-_ ]+[a-f\d]{16,64})$/i, '')
     .replace(/[._]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -72,8 +68,6 @@ function updateTimeline() {
   if (!player || !Number.isFinite(player.duration) || !player.duration) return;
   const current = Number(player.currentTime) || 0;
   const duration = Number(player.duration);
-  byId('video-progress-fill').style.width = `${Math.min(100, current / duration * 100)}%`;
-  byId('video-timestamp').textContent = `${formatTime(current)} / ${formatTime(duration)}`;
   byId('about-current-time').textContent = formatTime(current);
   byId('about-total-time').textContent = formatTime(duration);
   byId('note-current-timestamp').textContent = formatTime(current);
@@ -484,19 +478,15 @@ async function selectLesson(lessonId, requestPlayback = true) {
   state.pendingResumeLessonId = lesson.id;
   if (player) {
     player.pause?.();
-    player.removeAttribute('playback-id');
-    player.tokens = {};
+    player.removeAttribute('src');
+    player.load();
   }
   state.playerSessionId = null;
   if (state.progressTimer) clearInterval(state.progressTimer);
-  if (state.playbackPoll) clearTimeout(state.playbackPoll);
-  state.playbackPoll = null;
   byId('lesson-badge').textContent = lesson.moduleTitle;
   byId('top-lesson-title').textContent = lesson.title;
   byId('about-lesson-heading').textContent = lesson.title;
   byId('about-lesson-desc').textContent = lesson.description || 'No lesson description provided.';
-  byId('video-progress-fill').style.width = '0%';
-  byId('video-timestamp').textContent = '00:00 / 00:00';
   byId('about-current-time').textContent = '00:00';
   byId('about-total-time').textContent = '00:00';
   byId('note-current-timestamp').textContent = '00:00';
@@ -511,7 +501,7 @@ async function selectLesson(lessonId, requestPlayback = true) {
   if (!requestPlayback) {
     setPlayerMessage(lesson.progress?.completed
       ? 'This lesson is complete. Select it to re-watch the video or review its practice materials.'
-      : 'Select an eligible lesson to request authorized playback.');
+      : 'Select an eligible lesson to start playback.');
     return;
   }
   if (!lessonIsUnlocked(lesson)) {
@@ -524,33 +514,17 @@ async function selectLesson(lessonId, requestPlayback = true) {
       body: JSON.stringify({ lessonId })
     });
     if (state.activeLesson?.id !== lessonId) {
-      if (playback.sessionId) {
-        await api('/api/learning/video/stop', {
-          method: 'POST',
-          body: JSON.stringify({ sessionId: playback.sessionId })
-        }).catch(() => {});
-      }
-      return;
-    }
-    if (playback.preparing) {
-      setPlayerMessage(playback.message || 'Your lesson video is being prepared. This may take a few minutes.');
-      byId('slide-status-pill').textContent = playback.status === 'uploading' ? 'Preparing' : 'Unavailable';
-      if (playback.status === 'uploading') {
-        state.playbackPoll = window.setTimeout(() => {
-          startPlayback().catch(handlePlaybackError);
-        }, 5000);
-      }
+      await api('/api/learning/video/stop', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: playback.sessionId })
+      }).catch(() => {});
       return;
     }
     state.playerSessionId = playback.sessionId;
-    player.playbackId = playback.playback.playbackId;
-    player.setAttribute('playback-id', playback.playback.playbackId);
-    player.tokens = playback.playback.playbackToken
-      ? { playback: playback.playback.playbackToken }
-      : {};
+    player.src = playback.streamUrl;
+    player.load();
     byId('video-empty-state').classList.add('hidden');
     byId('slide-status-pill').textContent = 'Ready';
-    player.addEventListener('play', () => { byId('slide-status-pill').textContent = 'Playing'; }, { once: true });
     state.progressTimer = window.setInterval(sendPlaybackProgress, 10000);
   };
   const handlePlaybackError = error => {
@@ -603,7 +577,8 @@ async function completeCurrentVideo() {
       state.playerSessionId = null;
       player.pause?.();
       player.currentTime = 0;
-      player.removeAttribute('playback-id');
+      player.removeAttribute('src');
+      player.load();
       setPlayerMessage("You have completed today's 3 lessons. The next 3 videos will unlock tomorrow.");
       await loadNextVideos().catch(() => {});
     }
@@ -623,9 +598,7 @@ async function loadNextVideos() {
   for (const item of queue.videos) {
     const row = document.createElement('p');
     row.className = 'text-xs text-slate-300 truncate';
-    const status = item.muxStatus === 'uploading' ? ' · preparing video' :
-      item.muxStatus === 'error' ? ' · video preparation failed' : '';
-    row.textContent = `${item.eligible ? '▶' : '•'} ${cleanLessonTitle(item.title)}${item.reason === 'prerequisite' ? ' · locked' : ''}${status}`;
+    row.textContent = `${item.eligible ? '▶' : '•'} ${cleanLessonTitle(item.title)}${item.reason === 'prerequisite' ? ' · locked' : ''}`;
     container.append(row);
   }
   if (queue.daily.completed >= queue.daily.limit) {
@@ -712,47 +685,6 @@ async function refreshAnalytics() {
     recent.append(row);
   }
   await loadNextVideos();
-}
-
-function togglePlayPause() {
-  if (!state.playerSessionId) {
-    showToast('Select an eligible lesson to request playback.');
-    return;
-  }
-  if (player.paused) player.play().catch(error => showToast(error.message));
-  else player.pause();
-}
-
-function scrubVideo(event) {
-  if (!Number.isFinite(player.duration) || !player.duration) return;
-  const rect = byId('video-scrubber').getBoundingClientRect();
-  player.currentTime = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * player.duration;
-  updateTimeline();
-}
-
-function cyclePlaybackSpeed() {
-  const rates = [1, 1.25, 1.5, 2];
-  const index = rates.indexOf(state.speed);
-  state.speed = rates[(index + 1) % rates.length];
-  player.playbackRate = state.speed;
-  byId('speed-btn').textContent = `${state.speed}x`;
-}
-
-function toggleMute() {
-  player.muted = !player.muted;
-  byId('volume-icon').setAttribute('data-lucide', player.muted ? 'volume-x' : 'volume-2');
-  if (window.lucide) window.lucide.createIcons();
-}
-
-function changeVolume(value) {
-  player.volume = Math.max(0, Math.min(1, Number(value) / 100));
-  player.muted = player.volume === 0;
-}
-
-function toggleFullscreen() {
-  const stage = byId('video-stage');
-  if (!document.fullscreenElement) stage.requestFullscreen?.().catch(() => showToast('Fullscreen is not supported by this browser.'));
-  else document.exitFullscreen?.();
 }
 
 function switchTab(tabName) {
@@ -954,12 +886,7 @@ const clickActions = {
   'toggle-favourite': () => toggleFavourite(),
   'toggle-bookmark': () => toggleLessonBookmark(),
   'show-video-quality': () => showToast('Video Quality: 1080p HD Auto • Subtitles: English'),
-  'scrub-video': (target, event) => scrubVideo(event),
-  'toggle-play-pause': () => togglePlayPause(),
-  'toggle-mute': () => toggleMute(),
-  'cycle-playback-speed': () => cyclePlaybackSpeed(),
-  'toggle-fullscreen': () => toggleFullscreen(),
-  'show-playback-help': () => showToast('Playback requires an available Mux mapping and configured playback signing keys.'),
+  'show-playback-help': () => showToast('Select an unlocked lesson and use the video controls to play it.'),
   'switch-tab': target => switchTab(target.dataset.tab),
   'download-resource': () => downloadResource(),
   'save-timestamp-note': () => saveTimestampNote(),
@@ -980,22 +907,20 @@ document.addEventListener('click', event => {
 
 document.addEventListener('input', event => {
   const target = event.target;
-  if (target.dataset.inputAction === 'change-volume') changeVolume(target.value);
   if (target.dataset.inputAction === 'filter-syllabus') filterSyllabus(target.value);
 });
 
 player.addEventListener('timeupdate', updateTimeline);
 player.addEventListener('play', () => {
   byId('slide-status-pill').textContent = 'Playing';
-  byId('control-play-icon').setAttribute('data-lucide', 'pause');
-  if (window.lucide) window.lucide.createIcons();
 });
 player.addEventListener('pause', () => {
   byId('slide-status-pill').textContent = 'Paused';
-  byId('control-play-icon').setAttribute('data-lucide', 'play');
-  if (window.lucide) window.lucide.createIcons();
 });
 player.addEventListener('ended', completeCurrentVideo);
+player.addEventListener('error', () => {
+  if (state.playerSessionId) setPlayerMessage('Unable to load this lesson video.');
+});
 player.addEventListener('loadedmetadata', () => {
   if (state.activeLesson?.id === state.pendingResumeLessonId && !state.activeLesson.progress?.completed) {
     player.currentTime = Math.max(0, Number(state.activeLesson.progress?.lastPositionSeconds) || 0);
@@ -1003,5 +928,4 @@ player.addEventListener('loadedmetadata', () => {
   }
   updateTimeline();
 });
-player.controls = false;
 document.addEventListener('DOMContentLoaded', initializePortal);

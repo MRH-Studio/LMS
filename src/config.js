@@ -11,11 +11,6 @@ export const config = {
   mongoDbName: process.env.MONGODB_DB_NAME || '',
   jwtSecret: process.env.JWT_SECRET || '',
   cookieName: process.env.COOKIE_NAME || 'mrh_lms_session',
-  muxTokenId: process.env.MUX_TOKEN_ID || '',
-  muxTokenSecret: process.env.MUX_TOKEN_SECRET || '',
-  muxSigningKeyId: process.env.MUX_SIGNING_KEY_ID || '',
-  muxSigningPrivateKey: process.env.MUX_SIGNING_PRIVATE_KEY || '',
-  muxSignedTokenTtlSeconds: Number(process.env.MUX_SIGNED_TOKEN_TTL_SECONDS || 3600),
   nvidiaApiKey: process.env.NVIDIA_API_KEY || '',
   nvidiaApiEndpoint: process.env.NVIDIA_API_ENDPOINT || '',
   nvidiaApiAllowedHosts: (process.env.NVIDIA_API_ALLOWED_HOSTS || 'integrate.api.nvidia.com')

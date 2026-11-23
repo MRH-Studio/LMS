@@ -8,7 +8,7 @@ html:not(.portal-ready) #main-workspace {
   visibility: hidden;
 }
 
-mux-player {
+#lesson-video {
   display: block;
   width: 100%;
   height: 100%;

@@ -18,12 +18,12 @@ test('serves local portal scripts with a strict script policy', async t => {
   assert.doesNotMatch(policy, /script-src[^;]*unsafe-/);
   assert.doesNotMatch(portal, /<script\b[^>]*\bsrc=["']https?:/i);
   assert.doesNotMatch(portal, /\son[a-z]+\s*=/i);
+  assert.match(portal, /<video\b[^>]*\bcontrols\b[^>]*\bpreload="metadata"[^>]*\bplaysinline\b/i);
 
-  for (const asset of ['/vendor/lucide.min.js', '/vendor/mux-player.js']) {
+  for (const asset of ['/vendor/lucide.min.js']) {
     const response = await fetch(`${baseUrl}${asset}`, { method: 'HEAD' });
     assert.equal(response.status, 200, `${asset} should be served locally`);
   }
-
   for (const path of ['/.env', '/Streamlined%20Student%20Login%20Interface.png']) {
     const response = await fetch(`${baseUrl}${path}`);
     assert.equal(response.status, 404, `${path} must not be served by the application`);

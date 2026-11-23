@@ -4,7 +4,7 @@ import path from 'node:path';
 import { HttpError } from '../errors.js';
 import { COURSE_MOUNTS } from '../course-mounts.js';
 
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.mkv']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.ogg']);
 const RESOURCE_TYPES = new Map([
   ['.pdf', 'pdf'],
   ['.md', 'document'],
