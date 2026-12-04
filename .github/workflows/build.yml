@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
 
     env:
-      STORAGE_HOST_DIR: /home/mrh123/data/Project-1
+      STORAGE_HOST_DIR: /home/ubuntu/data/Project-1
       CONTAINER_NAME: mrh-study-lms
       IMAGE_NAME: mrh-study-lms:${{ github.sha }}
 
